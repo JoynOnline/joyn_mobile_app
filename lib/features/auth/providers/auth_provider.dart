@@ -602,7 +602,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         : state.businessName;
     final newEmail = email ?? state.email;
 
-    if (newName.isNotEmpty) await _storage?.setUserName(newName);
+    if (newName.isNotEmpty) {
+      await _storage?.setUserName(newName);
+      await _storage?.setOwnerName(newName);
+    }
     if (newBusiness.isNotEmpty) await _storage?.setBusinessName(newBusiness);
     if (newEmail.isNotEmpty) await _storage?.setEmail(newEmail);
 
@@ -1058,6 +1061,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
     if (bName.isNotEmpty) await _storage?.setBusinessName(bName);
     await _storage?.setOwnerName(oName);
+    if (oName.isNotEmpty) await _storage?.setUserName(oName);
     await _storage?.setGstNumber(gst);
     await _storage?.setBusinessType(bType);
     await _storage?.setBusinessCategory(bCat);
@@ -1118,6 +1122,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(
       businessName: bName.isNotEmpty ? bName : state.businessName,
       ownerName: oName,
+      userName: oName.isNotEmpty ? oName : state.userName,
       gstNumber: gst,
       businessType: bType,
       businessCategory: bCat,
@@ -1196,11 +1201,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
 
     await _storage?.setBusinessName(companyName);
+    if (isSwitchingBusiness && target.ownerName.isNotEmpty) {
+      await _storage?.setUserName(target.ownerName);
+      await _storage?.setOwnerName(target.ownerName);
+    }
     state = state.copyWith(
       selectedCompany: companyName,
       businessName: companyName,
       activeBusiness: target ?? state.activeBusiness,
       isLoggedIn: true,
+      userName: isSwitchingBusiness && target.ownerName.isNotEmpty ? target.ownerName : state.userName,
       ownerName: isSwitchingBusiness ? (target.ownerName.isNotEmpty ? target.ownerName : '') : state.ownerName,
       gstNumber: isSwitchingBusiness ? target.gstNumber : state.gstNumber,
       phone2: isSwitchingBusiness ? '' : state.phone2,

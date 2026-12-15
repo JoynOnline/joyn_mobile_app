@@ -5,6 +5,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../Inventory/presentation/add_new_item_screen.dart';
 import '../../Inventory/presentation/add_new_party_screen.dart';
 import '../../orders/presentation/add_sale_order_screen.dart';
@@ -35,14 +36,30 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
   DateTime _lastUpdated = DateTime.now();
   bool _showDetailedAnalytics = false;
 
-  String get _businessName => LocalStorageService().businessName.isNotEmpty
-      ? LocalStorageService().businessName
-      : 'My Business';
+  String get _businessName {
+    final authState = ref.watch(authProvider);
+    if (authState.businessName.trim().isNotEmpty) return authState.businessName.trim();
+    if (authState.activeBusiness != null && authState.activeBusiness!.businessName.trim().isNotEmpty) {
+      return authState.activeBusiness!.businessName.trim();
+    }
+    return LocalStorageService().businessName.isNotEmpty
+        ? LocalStorageService().businessName
+        : 'My Business';
+  }
 
   String get _userName {
-    final name = LocalStorageService().userName.trim();
-    if (name.isNotEmpty) return name;
-    return 'Rohit';
+    final authState = ref.watch(authProvider);
+    final owner = authState.ownerName.trim();
+    if (owner.isNotEmpty) return owner;
+    final activeOwner = authState.activeBusiness?.ownerName.trim() ?? '';
+    if (activeOwner.isNotEmpty) return activeOwner;
+    final user = authState.userName.trim();
+    if (user.isNotEmpty) return user;
+    final storedOwner = LocalStorageService().ownerName.trim();
+    if (storedOwner.isNotEmpty) return storedOwner;
+    final storedUser = LocalStorageService().userName.trim();
+    if (storedUser.isNotEmpty) return storedUser;
+    return 'User';
   }
 
   String get _timeGreeting {
@@ -235,6 +252,15 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authProvider);
+    ref.listen<String?>(
+      authProvider.select((s) => s.activeBusiness?.id),
+      (prevId, nextId) {
+        if (prevId != null && nextId != null && prevId != nextId) {
+          _loadData();
+        }
+      },
+    );
     return Scaffold(
       backgroundColor: const Color(0xFFF7F4EF), // warm sand/cream matching image3.png
       body: RefreshIndicator(
