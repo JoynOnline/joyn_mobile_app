@@ -12,6 +12,7 @@ import '../../Inventory/presentation/add_new_item_screen.dart';
 import '../../Inventory/presentation/item_detail_screen.dart';
 import 'scan_code_screen.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/uuid_helper.dart';
 
 enum _SortOption { nameAsc, nameDesc, stockLow, stockHigh, priceLow, priceHigh, recentlyAdded }
 enum _StockFilter { all, inStock, lowStock, outOfStock }
@@ -747,8 +748,12 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
       });
 
       // Background sync from live PostgreSQL backend
-      ApiService.fetchItems().then((remoteItems) {
-        debugPrint('Fetched ${remoteItems.length} items from backend API');
+      _salesRepository.syncItemsFromCloud().then((syncedItems) {
+        if (!mounted) return;
+        setState(() {
+          _items = List<InventoryItemModel>.from(syncedItems);
+          _applyFilters();
+        });
       }).catchError((err) {
         debugPrint('Remote fetch items error: $err');
       });
@@ -1105,9 +1110,10 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
 
   Future<void> _duplicateItem(InventoryItemModel item) async {
     final newItem = InventoryItemModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: generateUuidV4(),
       name: '${item.name} (Copy)',
       qty: item.qty,
+      sku: item.sku,
       barcode: item.barcode,
       unit: item.unit,
       category: item.category,

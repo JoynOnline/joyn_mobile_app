@@ -423,6 +423,33 @@ class SalesRepository {
     return maps.map((map) => InventoryItemModel.fromDb(map)).toList();
   }
 
+  /// Sync Items from Cloud PostgreSQL Backend into local SQLite
+  Future<List<InventoryItemModel>> syncItemsFromCloud([String? businessId]) async {
+    try {
+      final res = await ApiService.fetchItems(businessId);
+      if (res['success'] == true && res['items'] is List) {
+        final db = await _readyDb();
+        final bizId = await _activeBusinessId(businessId);
+        final pendingDeleted = await _getPendingDeletes('pending_deleted_items');
+        final cloudItems = (res['items'] as List)
+            .map((raw) => InventoryItemModel.fromDb(Map<String, dynamic>.from(raw as Map)))
+            .where((it) => !pendingDeleted.contains(it.id))
+            .toList();
+        for (final it in cloudItems) {
+          await db.insert(
+            'items',
+            _withBiz(it.toDb(), bizId),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        return getItems();
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error syncing items from cloud: $e');
+    }
+    return getItems();
+  }
+
   Map<String, dynamic> _buildItemApiPayload(InventoryItemModel item,
       {int? itemNum, String? itemCode}) {
     return {

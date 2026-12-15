@@ -4,7 +4,8 @@ import { getDbPool } from '../db/connection.js';
 
 export async function getItemsHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
-    const businessId = (req.headers['x-business-id'] as string) || (req.query as any)?.businessId;
+    const access = (req as any).businessAccess;
+    const businessId = access?.businessId || (req.headers['x-business-id'] as string) || (req.query as any)?.businessId;
     const pool = getDbPool();
 
     const query = businessId
@@ -51,7 +52,8 @@ export async function getItemsHandler(req: FastifyRequest, reply: FastifyReply) 
 export async function getItemByIdHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const { id } = req.params as { id: string };
-    const businessId = (req.headers['x-business-id'] as string) || (req.query as any)?.businessId;
+    const access = (req as any).businessAccess;
+    const businessId = access?.businessId || (req.headers['x-business-id'] as string) || (req.query as any)?.businessId;
     const pool = getDbPool();
 
     const query = businessId
@@ -122,7 +124,8 @@ export async function createItemHandler(req: FastifyRequest, reply: FastifyReply
       minStockAlert
     } = req.body as any;
 
-    const activeBiz = businessId || (req.headers['x-business-id'] as string);
+    const access = (req as any).businessAccess;
+    const activeBiz = access?.businessId || businessId || (req.headers['x-business-id'] as string);
     if (!name || !activeBiz) {
       return reply.status(400).send({ success: false, message: 'Item name and businessId are required.' });
     }

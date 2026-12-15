@@ -288,7 +288,7 @@ class ApiService {
   /// Phase 2: Fetch Inventory Items from Backend
   static Future<Map<String, dynamic>> fetchItems([String? businessId]) async {
     try {
-      final headers = await _getHeaders();
+      final headers = await _getHeaders(businessId);
       final url = (businessId != null && businessId.isNotEmpty)
           ? '$baseUrl/items?businessId=$businessId'
           : '$baseUrl/items';
