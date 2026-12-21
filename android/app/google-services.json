@@ -1,0 +1,130 @@
+{
+  "project_info": {
+    "project_number": "1031382782366",
+    "project_id": "joyn-app-31798",
+    "storage_bucket": "joyn-app-31798.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1031382782366:android:0d5cbe395bbbcd912e068f",
+        "android_client_info": {
+          "package_name": "com.joyn.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1031382782366-5e3dog1ce4di79ep7gruapv49mf0tkof.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.joyn.app",
+            "certificate_hash": "77be97e93e8ebbebc70fcc3fd535dbf70e131c57"
+          }
+        },
+        {
+          "client_id": "1031382782366-aovfjq6lvefej7gcsbhuurfaicqrl6e9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.joyn.app",
+            "certificate_hash": "c3ebe5e76e18317d04fcd11ae710523b76984f92"
+          }
+        },
+        {
+          "client_id": "1031382782366-mg6d7m4nj9uk751i3o33clfcee4mnrr2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB85owS9cOqdB3dzGBJXCIpfuJ0eyyJ1YY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1031382782366-mg6d7m4nj9uk751i3o33clfcee4mnrr2.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1031382782366-4dgmhj4l8k8jkjh565mh1djql8r6tgdc.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.joynonline.app"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1031382782366:android:9dced1c8e6b875232e068f",
+        "android_client_info": {
+          "package_name": "com.joynonline.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1031382782366-0cphl4th0ib3uibd5j1o55g383fdajvj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.joynonline.app",
+            "certificate_hash": "77be97e93e8ebbebc70fcc3fd535dbf70e131c57"
+          }
+        },
+        {
+          "client_id": "1031382782366-71o03cspkc9r301441h1c3k64v8lgdb8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.joynonline.app",
+            "certificate_hash": "c3ebe5e76e18317d04fcd11ae710523b76984f92"
+          }
+        },
+        {
+          "client_id": "1031382782366-7fl467s2oo4hhe51a0c32snumuitmcd4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.joynonline.app",
+            "certificate_hash": "5e15fb9dd18de7ea4a7c8e25225879dd60bbbd8f"
+          }
+        },
+        {
+          "client_id": "1031382782366-o98om781jfmimtp6sa5cfca7348jpo69.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.joynonline.app",
+            "certificate_hash": "664fc12ce158e9d24e34175105b3001dde27c9f8"
+          }
+        },
+        {
+          "client_id": "1031382782366-mg6d7m4nj9uk751i3o33clfcee4mnrr2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB85owS9cOqdB3dzGBJXCIpfuJ0eyyJ1YY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1031382782366-mg6d7m4nj9uk751i3o33clfcee4mnrr2.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1031382782366-4dgmhj4l8k8jkjh565mh1djql8r6tgdc.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.joynonline.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
