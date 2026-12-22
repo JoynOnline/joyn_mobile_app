@@ -353,6 +353,54 @@ class ApiService {
     }
   }
 
+  /// Fetch Locations List from Backend
+  static Future<Map<String, dynamic>> fetchLocations([String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final url = (businessId != null && businessId.isNotEmpty)
+          ? '$baseUrl/locations?businessId=$businessId'
+          : '$baseUrl/locations';
+
+      final response = await http
+          .get(Uri.parse(url), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to fetch locations.'};
+    }
+  }
+
+  /// Create Location in Backend
+  static Future<Map<String, dynamic>> createLocation(String name, [String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/locations'),
+            headers: headers,
+            body: jsonEncode({'name': name}),
+          )
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to save location to cloud backend.'};
+    }
+  }
+
+  /// Delete Location from Backend (by id or name)
+  static Future<Map<String, dynamic>> deleteLocation(String nameOrId, [String? businessId]) async {
+    try {
+      final headers = await _getDeleteHeaders(businessId);
+      final encoded = Uri.encodeComponent(nameOrId);
+      final response = await http
+          .delete(Uri.parse('$baseUrl/locations/$encoded'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to delete location from cloud backend.'};
+    }
+  }
+
   /// Phase 2: Fetch Parties CRM List from Backend
   static Future<Map<String, dynamic>> fetchParties([String? businessId, String? partyType]) async {
     try {

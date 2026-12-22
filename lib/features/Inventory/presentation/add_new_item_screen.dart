@@ -990,10 +990,12 @@ class _CornerPainter extends CustomPainter {
 // MAIN SCREEN
 // =====================================================================
 class AddNewItemScreen extends StatefulWidget {
-  const AddNewItemScreen({super.key, this.existingItem});
+  const AddNewItemScreen({super.key, this.existingItem , this.returnItemMap});
 
   final InventoryItemModel? existingItem;
 
+  final dynamic returnItemMap;
+  
   @override
   State<AddNewItemScreen> createState() => _AddNewItemScreenState();
 }
@@ -1072,21 +1074,26 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       _categories = cats.isNotEmpty
           ? cats
           : ['Grocery', 'Electronics', 'Garments', 'Stationery', 'Other'];
-      _locations = locs.isNotEmpty
-          ? locs
-          : [
-        'Select Location',
-        'Rack A1',
-        'Rack A2',
-        'Warehouse 1',
-        'Store Front'
-      ];
+      _locations = locs;
 
       if (_isEditMode) {
         await _prefillFromExistingItem();
       }
 
       if (mounted) setState(() {});
+
+      // Background cloud sync for locations so Web-added locations appear
+      _salesRepository.syncLocationsFromCloud().then((cloudLocs) {
+        if (!mounted) return;
+        setState(() {
+          _locations = cloudLocs;
+          // Keep an edited item's own location selectable.
+          if (_selectedLocation != 'Select Location' &&
+              !_locations.contains(_selectedLocation)) {
+            _locations.add(_selectedLocation);
+          }
+        });
+      }).catchError((_) {});
     } catch (e) {
       debugPrint('Error loading categories/locations: $e');
       if (!mounted) return;
@@ -1098,13 +1105,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
           'Stationery',
           'Other'
         ];
-        _locations = [
-          'Select Location',
-          'Rack A1',
-          'Rack A2',
-          'Warehouse 1',
-          'Store Front'
-        ];
+        _locations = [];
       });
       if (_isEditMode) {
         await _prefillFromExistingItem();

@@ -164,16 +164,7 @@ class SalesRepository {
       )
     ''');
 
-    final locCount = Sqflite.firstIntValue(
-        await db.rawQuery('SELECT COUNT(*) FROM locations')) ?? 0;
-    if (locCount == 0) {
-      final now = DateTime.now().toIso8601String();
-      final defaults = ['Select Location', 'Rack A1', 'Rack A2', 'Warehouse 1', 'Store Front'];
-      for (final l in defaults) {
-        await db.insert('locations', {'name': l, 'createdAt': now},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
-      }
-    }
+    // No default locations: the list comes from the server, like on the web.
 
     _migrated = true;
     return db;
@@ -441,6 +432,13 @@ class SalesRepository {
             _withBiz(it.toDb(), bizId),
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
+          if (it.location.trim().isNotEmpty) {
+            await db.insert(
+              'locations',
+              {'name': it.location.trim(), 'createdAt': DateTime.now().toIso8601String()},
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+          }
         }
         return getItems();
       }
@@ -1481,20 +1479,75 @@ class SalesRepository {
   Future<List<String>> getLocations() async {
     final db = await _readyDb();
     final maps = await db.query('locations', orderBy: 'name ASC');
-    return maps.map((m) => m['name'] as String).toList();
+    final set = <String>{
+      for (final m in maps)
+        if ((m['name'] as String?)?.trim().isNotEmpty == true)
+          (m['name'] as String).trim(),
+    };
+    // Also include distinct non-empty locations from synced items (matching Web behavior)
+    final itemLocs = await db.rawQuery(
+      "SELECT DISTINCT TRIM(location) AS loc FROM items WHERE location IS NOT NULL AND TRIM(location) <> ''",
+    );
+    for (final row in itemLocs) {
+      final loc = (row['loc'] as String?)?.trim() ?? '';
+      if (loc.isNotEmpty) set.add(loc);
+    }
+    final list = set.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return list;
+  }
+
+  Future<List<String>> syncLocationsFromCloud([String? businessId]) async {
+    try {
+      final res = await ApiService.fetchLocations(businessId);
+      if (res['success'] == true && res['locations'] is List) {
+        final db = await _readyDb();
+        final now = DateTime.now().toIso8601String();
+        // The server is the source of truth: replace the local list with it,
+        // so locations deleted elsewhere (or old built-in samples) disappear.
+        await db.transaction((txn) async {
+          await txn.delete('locations');
+          for (final raw in res['locations'] as List) {
+            final name = (raw is Map ? raw['name'] : raw)?.toString().trim() ?? '';
+            if (name.isNotEmpty) {
+              await txn.insert(
+                'locations',
+                {'name': name, 'createdAt': now},
+                conflictAlgorithm: ConflictAlgorithm.ignore,
+              );
+            }
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error syncing locations from cloud: $e');
+    }
+    return getLocations();
   }
 
   Future<void> insertLocation(String name) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) return;
     final db = await _readyDb();
     await db.insert(
       'locations',
-      {'name': name, 'createdAt': DateTime.now().toIso8601String()},
+      {'name': cleanName, 'createdAt': DateTime.now().toIso8601String()},
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+    try {
+      await ApiService.createLocation(cleanName);
+    } catch (e) {
+      debugPrint('⚠️ Error syncing location to cloud: $e');
+    }
   }
 
   Future<void> deleteLocation(String name) async {
+    final cleanName = name.trim();
     final db = await _readyDb();
-    await db.delete('locations', where: 'name = ?', whereArgs: [name]);
+    await db.delete('locations', where: 'name = ?', whereArgs: [cleanName]);
+    try {
+      await ApiService.deleteLocation(cleanName);
+    } catch (e) {
+      debugPrint('⚠️ Error deleting location from cloud: $e');
+    }
   }
 }
