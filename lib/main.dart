@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
+import 'core/services/update_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,8 +29,37 @@ void main() async {
   );
 }
 
-class JoynApp extends StatelessWidget {
+class JoynApp extends StatefulWidget {
   const JoynApp({super.key});
+
+  @override
+  State<JoynApp> createState() => _JoynAppState();
+}
+
+class _JoynAppState extends State<JoynApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Android: check once after the first frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      UpdateService.instance.checkForAndroidUpdate();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android: check again whenever the app returns to the foreground.
+    if (state == AppLifecycleState.resumed) {
+      UpdateService.instance.checkForAndroidUpdate();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,8 +67,12 @@ class JoynApp extends StatelessWidget {
       title: 'JOYN',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       routerConfig: appRouter,
       // ✅ navigatorObservers NAHI — observers GoRouter me hai
+      // iOS: shows the update dialog over every screen (no-op elsewhere).
+      builder: (context, child) => UpdateService.instance
+          .wrapWithUpgradeAlert(child ?? const SizedBox.shrink(), appRouter),
     );
   }
 }
