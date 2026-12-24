@@ -31,33 +31,43 @@ class AnalyticsService {
   }
 
   static Future<void> _logEvent(
-    String eventName,
-    Map<String, Object> parameters, {
-    String? userId,
-  }) async {
-    final commonParameters = await _commonParameters(parameters);
-    final effectiveUserId =
-        _currentUserId ?? userId ?? await _restoreStoredUserId();
-    _debugMissingUserIdWarning(eventName, effectiveUserId);
-    try {
-      await _analytics.logEvent(name: eventName, parameters: commonParameters);
-      _debugEvent(
-        eventName,
-        commonParameters,
-        success: true,
-        userId: effectiveUserId,
-      );
-    } catch (e) {
-      _debugEvent(
-        eventName,
-        commonParameters,
-        success: false,
-        error: e,
-        userId: effectiveUserId,
-      );
-    }
-  }
+  String eventName,
+  Map<String, Object> parameters, {
+  String? userId,
+}) async {
+  Map<String, Object> commonParameters = parameters;
+  String? effectiveUserId;
 
+  try {
+    commonParameters = await _commonParameters(parameters);
+
+    effectiveUserId =
+        _currentUserId ?? userId ?? await _restoreStoredUserId();
+
+    _debugMissingUserIdWarning(eventName, effectiveUserId);
+
+    await _analytics.logEvent(
+      name: eventName,
+      parameters: commonParameters,
+    );
+
+    _debugEvent(
+      eventName,
+      commonParameters,
+      success: true,
+      userId: effectiveUserId,
+    );
+  } catch (e) {
+    _debugEvent(
+      eventName,
+      commonParameters,
+      success: false,
+      error: e,
+      userId: effectiveUserId,
+    );
+  }
+}
+  
   static void _debugMissingUserIdWarning(String eventName, String? userId) {
     if (kDebugMode && (userId == null || userId.isEmpty)) {
       debugPrint(
