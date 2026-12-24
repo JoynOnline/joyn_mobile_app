@@ -390,7 +390,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
     final result = await ApiService.verifyOtp(state.phoneNumber, otp);
 
-    debugPrint('OTP API RESPONSE: $result');
     if (result['success'] == true) {
       await _recordAuthAnalytics(result: result, method: 'phone_otp');
 
@@ -452,7 +451,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
       displayName: displayName,
       photoUrl: photoUrl,
     );
-    debugPrint('GOOGLE API RESPONSE: $result');
     if (result['success'] == true) {
       await _recordAuthAnalytics(result: result, method: 'google');
       await completeLogin();
