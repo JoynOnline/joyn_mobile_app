@@ -7,6 +7,15 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/sync_service.dart';
 import 'package:joyn/features/orders/models/sales_models.dart';
 
+/// The server did not save a location; [message] says why.
+class LocationSaveException implements Exception {
+  final String message;
+  const LocationSaveException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class SalesRepository {
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
@@ -432,13 +441,6 @@ class SalesRepository {
             _withBiz(it.toDb(), bizId),
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
-          if (it.location.trim().isNotEmpty) {
-            await db.insert(
-              'locations',
-              {'name': it.location.trim(), 'createdAt': DateTime.now().toIso8601String()},
-              conflictAlgorithm: ConflictAlgorithm.ignore,
-            );
-          }
         }
         return getItems();
       }
@@ -1476,23 +1478,28 @@ class SalesRepository {
     await db.delete('categories', where: 'name = ?', whereArgs: [name]);
   }
 
+  /// The entry in [locations] that is the same location as [name], ignoring case
+  /// and outer spaces like the server does, or null if there is none.
+  static String? matchLocation(Iterable<String> locations, String name) {
+    final key = name.trim().toLowerCase();
+    for (final location in locations) {
+      if (location.trim().toLowerCase() == key) return location;
+    }
+    return null;
+  }
+
+  /// The saved locations. A name that only exists on an item is not listed, so a
+  /// deleted location does not come back because an old item still mentions it.
   Future<List<String>> getLocations() async {
     final db = await _readyDb();
-    final maps = await db.query('locations', orderBy: 'name ASC');
-    final set = <String>{
-      for (final m in maps)
-        if ((m['name'] as String?)?.trim().isNotEmpty == true)
-          (m['name'] as String).trim(),
-    };
-    // Also include distinct non-empty locations from synced items (matching Web behavior)
-    final itemLocs = await db.rawQuery(
-      "SELECT DISTINCT TRIM(location) AS loc FROM items WHERE location IS NOT NULL AND TRIM(location) <> ''",
-    );
-    for (final row in itemLocs) {
-      final loc = (row['loc'] as String?)?.trim() ?? '';
-      if (loc.isNotEmpty) set.add(loc);
+    final maps = await db.query('locations', orderBy: 'id ASC');
+    // Keyed by lowercase name; saved locations come first, so their spelling wins.
+    final byKey = <String, String>{};
+    for (final m in maps) {
+      final name = (m['name'] as String?)?.trim() ?? '';
+      if (name.isNotEmpty) byKey.putIfAbsent(name.toLowerCase(), () => name);
     }
-    final list = set.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final list = byKey.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return list;
   }
 
@@ -1524,30 +1531,46 @@ class SalesRepository {
     return getLocations();
   }
 
-  Future<void> insertLocation(String name) async {
+  /// Saves a location and returns the name to use: the existing spelling when
+  /// the location already exists ("noida" returns "Noida").
+  /// The server saves first. If it fails, nothing is stored on the phone and a
+  /// [LocationSaveException] is thrown, so the two lists cannot diverge.
+  Future<String> insertLocation(String name) async {
     final cleanName = name.trim();
-    if (cleanName.isEmpty) return;
+    if (cleanName.isEmpty) return '';
+    final res = await ApiService.createLocation(cleanName);
+    if (res['success'] != true) {
+      // Already listed: it can still be selected, nothing needs saving.
+      final existing = matchLocation(await getLocations(), cleanName);
+      if (existing != null) return existing;
+      throw LocationSaveException(
+          res['message']?.toString() ?? 'Failed to save location.');
+    }
+    final location = res['location'];
+    final serverName = location is Map ? location['name']?.toString().trim() ?? '' : '';
+    final savedName = serverName.isNotEmpty ? serverName : cleanName;
     final db = await _readyDb();
+    await db.delete('locations',
+        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [savedName]);
     await db.insert(
       'locations',
-      {'name': cleanName, 'createdAt': DateTime.now().toIso8601String()},
+      {'name': savedName, 'createdAt': DateTime.now().toIso8601String()},
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
-    try {
-      await ApiService.createLocation(cleanName);
-    } catch (e) {
-      debugPrint('⚠️ Error syncing location to cloud: $e');
-    }
+    return savedName;
   }
 
-  Future<void> deleteLocation(String name) async {
+  /// Deletes a location, or returns why it could not be deleted (null on success).
+  /// The server decides first: it refuses while items still use the location.
+  Future<String?> deleteLocation(String name) async {
     final cleanName = name.trim();
-    final db = await _readyDb();
-    await db.delete('locations', where: 'name = ?', whereArgs: [cleanName]);
-    try {
-      await ApiService.deleteLocation(cleanName);
-    } catch (e) {
-      debugPrint('⚠️ Error deleting location from cloud: $e');
+    final res = await ApiService.deleteLocation(cleanName);
+    if (res['success'] != true) {
+      return res['message']?.toString() ?? 'Failed to delete location.';
     }
+    final db = await _readyDb();
+    await db.delete('locations',
+        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [cleanName]);
+    return null;
   }
 }

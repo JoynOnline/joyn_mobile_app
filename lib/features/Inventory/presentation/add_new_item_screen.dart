@@ -1092,9 +1092,14 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
         setState(() {
           _locations = cloudLocs;
           // Keep an edited item's own location selectable.
-          if (_selectedLocation != 'Select Location' &&
-              !_locations.contains(_selectedLocation)) {
-            _locations.add(_selectedLocation);
+          if (_selectedLocation != 'Select Location') {
+            final match =
+                SalesRepository.matchLocation(_locations, _selectedLocation);
+            if (match == null) {
+              _locations.add(_selectedLocation);
+            } else {
+              _selectedLocation = match;
+            }
           }
         });
       }).catchError((_) {});
@@ -1138,12 +1143,19 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     }
     _selectedCategory = item.category.isNotEmpty ? item.category : null;
 
-    if (item.location.isNotEmpty && !_locations.contains(item.location)) {
-      await _salesRepository.insertLocation(item.location);
-      _locations.add(item.location);
+    // Use the listed spelling, so an item saved as "noida" selects "Noida".
+    // An unlisted one is only shown for this item: editing must not create it.
+    var itemLocation = item.location.trim();
+    if (itemLocation.isNotEmpty) {
+      final match = SalesRepository.matchLocation(_locations, itemLocation);
+      if (match == null) {
+        _locations.add(itemLocation);
+      } else {
+        itemLocation = match;
+      }
     }
     _selectedLocation =
-    item.location.isNotEmpty ? item.location : 'Select Location';
+    itemLocation.isNotEmpty ? itemLocation : 'Select Location';
 
     _buyingTaxMode = item.purchasePriceTaxMode == PriceTaxMode.withTax
         ? TaxMode.inclusive
@@ -1359,16 +1371,19 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       if (!mounted) return;
 
       if (result != null && result.isNotEmpty) {
-        await _salesRepository.insertLocation(result);
+        final savedName = await _salesRepository.insertLocation(result);
         if (!mounted) return;
+        final existing = SalesRepository.matchLocation(_locations, savedName);
         setState(() {
-          if (!_locations.contains(result)) _locations.add(result);
-          _selectedLocation = result;
+          if (existing == null) _locations.add(savedName);
+          _selectedLocation = existing ?? savedName;
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Location "$result" added'),
+            content: Text(existing == null
+                ? 'Location "$savedName" added'
+                : 'Location "$existing" already exists'),
             backgroundColor: JoynColors.primary,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 1),
@@ -1424,8 +1439,33 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       ),
     );
     if (confirmed == true && mounted) {
-      await _salesRepository.deleteLocation(location);
+      final error = await _salesRepository.deleteLocation(location);
       if (!mounted) return;
+      if (error != null) {
+        // A dialog, not a snackbar: the location sheet would cover a snackbar.
+        await showDialog<void>(
+          context: context,
+          useRootNavigator: false,
+          builder: (dialogContext) => AlertDialog(
+            backgroundColor: JoynColors.background,
+            elevation: 12,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            title: Text('Location not deleted',
+                style: JoynTypography.titleMedium
+                    .copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+            content: Text(error,
+                style: JoynTypography.bodyMedium.copyWith(
+                    fontSize: 13.5, color: JoynColors.secondaryText)),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('OK')),
+            ],
+          ),
+        );
+        return;
+      }
       setState(() {
         _locations.remove(location);
         if (_selectedLocation == location) _selectedLocation = 'Select Location';

@@ -5,6 +5,10 @@ function isUuid(val: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 }
 
+// Items soft-deleted through sync no longer count as using a location. Read via
+// to_jsonb because is_deleted is not present in every database (see schema.sql).
+const ACTIVE_ITEM_SQL = `COALESCE(to_jsonb(i)->>'is_deleted', '0') NOT IN ('1', 'true')`;
+
 export async function getLocationsHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const access = (req as any).businessAccess;
@@ -18,22 +22,6 @@ export async function getLocationsHandler(req: FastifyRequest, reply: FastifyRep
     }
 
     const pool = getDbPool();
-
-    // Backfill any distinct non-empty item locations into locations table if missing
-    await pool.query(
-      `INSERT INTO locations (business_id, name)
-       SELECT DISTINCT $1::uuid, TRIM(i.location)
-       FROM items i
-       WHERE i.business_id = $1::uuid
-         AND i.location IS NOT NULL
-         AND TRIM(i.location) <> ''
-         AND NOT EXISTS (
-           SELECT 1 FROM locations l
-           WHERE l.business_id = $1::uuid
-             AND LOWER(TRIM(l.name)) = LOWER(TRIM(i.location))
-         )`,
-      [businessId]
-    );
 
     const res = await pool.query(
       `SELECT id, business_id, name, created_at
@@ -75,24 +63,16 @@ export async function createLocationHandler(req: FastifyRequest, reply: FastifyR
 
     const pool = getDbPool();
 
-    const existing = await pool.query(
-      `SELECT id, business_id, name, created_at
-       FROM locations
-       WHERE business_id = $1::uuid AND LOWER(TRIM(name)) = LOWER(TRIM($2))
-       LIMIT 1`,
+    // The no-op update lets RETURNING give back an existing row; xmax = 0 means newly inserted.
+    const result = await pool.query(
+      `INSERT INTO locations (business_id, name)
+       VALUES ($1::uuid, $2)
+       ON CONFLICT (business_id, LOWER(TRIM(name)))
+       DO UPDATE SET name = locations.name
+       RETURNING id, business_id, name, created_at, (xmax = 0) AS created`,
       [businessId, name]
     );
-
-    let row = existing.rows[0];
-    if (!row) {
-      const inserted = await pool.query(
-        `INSERT INTO locations (business_id, name)
-         VALUES ($1::uuid, $2)
-         RETURNING id, business_id, name, created_at`,
-        [businessId, name]
-      );
-      row = inserted.rows[0];
-    }
+    const row = result.rows[0];
 
     const location = {
       id: row.id,
@@ -101,7 +81,7 @@ export async function createLocationHandler(req: FastifyRequest, reply: FastifyR
       createdAt: row.created_at,
     };
 
-    return reply.status(existing.rows.length > 0 ? 200 : 201).send({
+    return reply.status(row.created ? 201 : 200).send({
       success: true,
       item: location,
       location,
@@ -127,16 +107,45 @@ export async function deleteLocationHandler(req: FastifyRequest, reply: FastifyR
 
     const pool = getDbPool();
 
+    // Items reference a location by name, so resolve an id to its name first.
+    let name = decoded;
     if (isUuid(decoded)) {
-      await pool.query(
-        `DELETE FROM locations WHERE id = $1::uuid AND business_id = $2::uuid`,
+      const found = await pool.query(
+        `SELECT name FROM locations WHERE id = $1::uuid AND business_id = $2::uuid`,
         [decoded, businessId]
       );
-    } else {
-      await pool.query(
-        `DELETE FROM locations WHERE LOWER(TRIM(name)) = LOWER(TRIM($1)) AND business_id = $2::uuid`,
-        [decoded, businessId]
-      );
+      if (found.rows.length === 0) {
+        return reply.send({ success: true, message: 'Location deleted.' });
+      }
+      name = found.rows[0].name;
+    }
+
+    // Check and delete in one statement: a location still assigned to items is kept.
+    const result = await pool.query(
+      `WITH in_use AS (
+         SELECT COUNT(*)::int AS count
+         FROM items i
+         WHERE i.business_id = $2::uuid
+           AND LOWER(TRIM(i.location)) = LOWER(TRIM($1::text))
+           AND ${ACTIVE_ITEM_SQL}
+       ), deleted AS (
+         DELETE FROM locations
+         WHERE business_id = $2::uuid
+           AND LOWER(TRIM(name)) = LOWER(TRIM($1::text))
+           AND (SELECT count FROM in_use) = 0
+       )
+       SELECT count FROM in_use`,
+      [name, businessId]
+    );
+
+    const itemCount = result.rows[0].count;
+    if (itemCount > 0) {
+      return reply.status(409).send({
+        success: false,
+        code: 'LOCATION_IN_USE',
+        itemCount,
+        message: `"${name.trim()}" is assigned to ${itemCount} item${itemCount === 1 ? '' : 's'}. Move them to another location before deleting it.`,
+      });
     }
 
     return reply.send({ success: true, message: 'Location deleted.' });
