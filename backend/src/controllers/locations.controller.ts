@@ -9,6 +9,42 @@ function isUuid(val: string): boolean {
 // to_jsonb because is_deleted is not present in every database (see schema.sql).
 const ACTIVE_ITEM_SQL = `COALESCE(to_jsonb(i)->>'is_deleted', '0') NOT IN ('1', 'true')`;
 
+/**
+ * Deletes a location unless active items still use it. Returns null when deleted,
+ * otherwise the conflict. Shared by DELETE /locations and the offline sync push.
+ */
+export async function deleteLocationIfUnused(
+  db: { query: (sql: string, params: any[]) => Promise<any> },
+  businessId: string,
+  name: string
+) {
+  // Check and delete in one statement: a location still assigned to items is kept.
+  const result = await db.query(
+    `WITH in_use AS (
+       SELECT COUNT(*)::int AS count
+       FROM items i
+       WHERE i.business_id = $2::uuid
+         AND LOWER(TRIM(i.location)) = LOWER(TRIM($1::text))
+         AND ${ACTIVE_ITEM_SQL}
+     ), deleted AS (
+       DELETE FROM locations
+       WHERE business_id = $2::uuid
+         AND LOWER(TRIM(name)) = LOWER(TRIM($1::text))
+         AND (SELECT count FROM in_use) = 0
+     )
+     SELECT count FROM in_use`,
+    [name, businessId]
+  );
+
+  const itemCount: number = result.rows[0].count;
+  if (itemCount === 0) return null;
+  return {
+    code: 'LOCATION_IN_USE',
+    itemCount,
+    message: `"${name.trim()}" is assigned to ${itemCount} item${itemCount === 1 ? '' : 's'}. Move them to another location before deleting it.`,
+  };
+}
+
 export async function getLocationsHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const access = (req as any).businessAccess;
@@ -120,32 +156,9 @@ export async function deleteLocationHandler(req: FastifyRequest, reply: FastifyR
       name = found.rows[0].name;
     }
 
-    // Check and delete in one statement: a location still assigned to items is kept.
-    const result = await pool.query(
-      `WITH in_use AS (
-         SELECT COUNT(*)::int AS count
-         FROM items i
-         WHERE i.business_id = $2::uuid
-           AND LOWER(TRIM(i.location)) = LOWER(TRIM($1::text))
-           AND ${ACTIVE_ITEM_SQL}
-       ), deleted AS (
-         DELETE FROM locations
-         WHERE business_id = $2::uuid
-           AND LOWER(TRIM(name)) = LOWER(TRIM($1::text))
-           AND (SELECT count FROM in_use) = 0
-       )
-       SELECT count FROM in_use`,
-      [name, businessId]
-    );
-
-    const itemCount = result.rows[0].count;
-    if (itemCount > 0) {
-      return reply.status(409).send({
-        success: false,
-        code: 'LOCATION_IN_USE',
-        itemCount,
-        message: `"${name.trim()}" is assigned to ${itemCount} item${itemCount === 1 ? '' : 's'}. Move them to another location before deleting it.`,
-      });
+    const conflict = await deleteLocationIfUnused(pool, businessId, name);
+    if (conflict) {
+      return reply.status(409).send({ success: false, ...conflict });
     }
 
     return reply.send({ success: true, message: 'Location deleted.' });

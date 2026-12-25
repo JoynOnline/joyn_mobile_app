@@ -399,7 +399,7 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to save location to cloud backend.'};
+      return {'success': false, 'offline': true, 'message': 'Failed to save location to cloud backend.'};
     }
   }
 
@@ -413,7 +413,7 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to delete location from cloud backend.'};
+      return {'success': false, 'offline': true, 'message': 'Failed to delete location from cloud backend.'};
     }
   }
 

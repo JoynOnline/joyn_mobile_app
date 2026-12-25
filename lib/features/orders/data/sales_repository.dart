@@ -7,7 +7,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/sync_service.dart';
 import 'package:joyn/features/orders/models/sales_models.dart';
 
-/// The server did not save a location; [message] says why.
+/// A location could not be saved; [message] says why.
 class LocationSaveException implements Exception {
   final String message;
   const LocationSaveException(this.message);
@@ -1523,6 +1523,15 @@ class SalesRepository {
               );
             }
           }
+          // Keep offline changes that the server has not received yet.
+          final pending = (await SyncService.getInstance()).getPendingMutations();
+          for (final m in (pending['locations'] as List?) ?? const []) {
+            await txn.delete('locations',
+                where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [m['name']]);
+            if (m['isDeleted'] != 1) {
+              await txn.insert('locations', {'name': m['name'], 'createdAt': now});
+            }
+          }
         });
       }
     } catch (e) {
@@ -1531,20 +1540,44 @@ class SalesRepository {
     return getLocations();
   }
 
+  /// Queued under its lowercase name, so only the latest change to a location is
+  /// kept. With [onlyIfQueued], it only replaces an older change still waiting,
+  /// which would otherwise undo this one at the next sync.
+  Future<void> _queueLocation(String name,
+      {required bool isDeleted, bool onlyIfQueued = false}) async {
+    final sync = await SyncService.getInstance();
+    final queued = (sync.getPendingMutations()['locations'] as List?) ?? [];
+    if (onlyIfQueued && !queued.any((m) => m['id'] == name.toLowerCase())) return;
+    await sync.queueMutation(collection: 'locations', data: {
+      'id': name.toLowerCase(),
+      'name': name,
+      'isDeleted': isDeleted ? 1 : 0,
+    });
+  }
+
   /// Saves a location and returns the name to use: the existing spelling when
   /// the location already exists ("noida" returns "Noida").
-  /// The server saves first. If it fails, nothing is stored on the phone and a
-  /// [LocationSaveException] is thrown, so the two lists cannot diverge.
+  /// Offline, it is saved on the phone and queued like other records. If the
+  /// server refuses it, nothing is stored and [LocationSaveException] is thrown.
   Future<String> insertLocation(String name) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty) return '';
+    // The database limit. Queued, a longer name would make every sync fail.
+    if (cleanName.length > 100) {
+      throw const LocationSaveException('Use 100 characters or fewer.');
+    }
     final res = await ApiService.createLocation(cleanName);
-    if (res['success'] != true) {
+    if (res['success'] == true) {
+      await _queueLocation(cleanName, isDeleted: false, onlyIfQueued: true);
+    } else {
       // Already listed: it can still be selected, nothing needs saving.
       final existing = matchLocation(await getLocations(), cleanName);
       if (existing != null) return existing;
-      throw LocationSaveException(
-          res['message']?.toString() ?? 'Failed to save location.');
+      if (res['offline'] != true) {
+        throw LocationSaveException(
+            res['message']?.toString() ?? 'Failed to save location.');
+      }
+      await _queueLocation(cleanName, isDeleted: false);
     }
     final location = res['location'];
     final serverName = location is Map ? location['name']?.toString().trim() ?? '' : '';
@@ -1561,11 +1594,30 @@ class SalesRepository {
   }
 
   /// Deletes a location, or returns why it could not be deleted (null on success).
-  /// The server decides first: it refuses while items still use the location.
+  /// The server refuses while items still use the location. Offline, the items on
+  /// the phone are checked and the delete is queued like other records.
   Future<String?> deleteLocation(String name) async {
     final cleanName = name.trim();
+    final sync = await SyncService.getInstance();
+
+    // Items moved offline must reach the server before it checks the location.
+    if ((sync.getPendingMutations()['items'] as List?)?.isNotEmpty == true) {
+      await sync.performFullSync();
+    }
+
     final res = await ApiService.deleteLocation(cleanName);
-    if (res['success'] != true) {
+    if (res['success'] == true) {
+      await _queueLocation(cleanName, isDeleted: true, onlyIfQueued: true);
+    } else if (res['offline'] == true) {
+      final inUse = (await getItems())
+          .where((i) => matchLocation([cleanName], i.location) != null)
+          .length;
+      if (inUse > 0) {
+        return '"$cleanName" is assigned to $inUse item${inUse == 1 ? '' : 's'}. '
+            'Move them to another location before deleting it.';
+      }
+      await _queueLocation(cleanName, isDeleted: true);
+    } else {
       return res['message']?.toString() ?? 'Failed to delete location.';
     }
     final db = await _readyDb();
