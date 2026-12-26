@@ -10,9 +10,11 @@ import 'update_service.dart' show scaffoldMessengerKey;
 class SyncService {
   static const String _keyLastSync = 'last_sync_timestamp';
   static const String _keyPendingMutations = 'pending_offline_mutations';
+  static const String _keySaleEdits = 'pending_sale_edits';
 
   static SyncService? _instance;
   static SharedPreferences? _prefs;
+  final _sendingSaleEdits = <String>{};
 
   SyncService._();
 
@@ -87,6 +89,49 @@ class SyncService {
     await _prefs?.remove(_keyPendingMutations);
   }
 
+  // Delta push handles sale creation and deletion. Edits must use the sale
+  // endpoint, which also reconciles inventory against the previous invoice.
+  Map<String, dynamic> _saleEdits() => jsonDecode(
+    _prefs?.getString(_keySaleEdits) ?? '{}',
+  ) as Map<String, dynamic>;
+
+  Set<String> get pendingSaleEditIds => _saleEdits().keys.toSet();
+
+  Future<void> queueSaleEdit(Map<String, dynamic> payload) async {
+    final edits = _saleEdits();
+    edits[payload['id'].toString()] = payload;
+    if (!await _prefs!.setString(_keySaleEdits, jsonEncode(edits))) {
+      throw StateError('Could not persist the pending sale edit');
+    }
+  }
+
+  Future<void> discardSaleEdit(String id) async {
+    final edits = _saleEdits();
+    if (edits.remove(id) != null) {
+      await _prefs!.setString(_keySaleEdits, jsonEncode(edits));
+    }
+  }
+
+  Future<bool> pushSaleEdit(String id) async {
+    if (!_sendingSaleEdits.add(id)) return false;
+    try {
+      final edit = _saleEdits()[id] as Map<String, dynamic>?;
+      if (edit == null) return true;
+      final businessId = edit['businessId'] as String?;
+      var result = await ApiService.updateSaleOrder(id, edit, businessId);
+      if (result['notFound'] == true) {
+        result = await ApiService.createSaleOrder(edit, businessId);
+      }
+      if (result['success'] != true) return false;
+      if (jsonEncode(_saleEdits()[id]) == jsonEncode(edit)) {
+        await discardSaleEdit(id);
+      }
+      return !_saleEdits().containsKey(id);
+    } finally {
+      _sendingSaleEdits.remove(id);
+    }
+  }
+
   /// Perform two-way delta synchronization (Push then Pull)
   Future<Map<String, dynamic>> performFullSync({String? businessId}) async {
     debugPrint('SyncService: Starting two-way delta sync...');
@@ -133,6 +178,17 @@ class SyncService {
     }
 
     // 2. Pull incremental updates since last sync timestamp
+    for (final id in pendingSaleEditIds) {
+      final edit = _saleEdits()[id] as Map<String, dynamic>?;
+      if (businessId != null && edit?['businessId'] != businessId) continue;
+      if (!await pushSaleEdit(id)) {
+        return {
+          'success': false,
+          'message': 'A sale edit is still pending sync.',
+          'phase': 'push',
+        };
+      }
+    }
     final lastSync = getLastSyncTimestamp();
     debugPrint('SyncService: Pulling updates from server since: $lastSync...');
     final pullRes = await ApiService.pullDeltaSync(
@@ -286,9 +342,10 @@ class SyncService {
 
       // 3. Sales Orders
       final sales = (delta['salesOrders'] as List?) ?? [];
+      final pendingEdits = pendingSaleEditIds;
       for (final s in sales) {
         final id = s['id']?.toString() ?? '';
-        if (id.isEmpty) continue;
+        if (id.isEmpty || pendingEdits.contains(id)) continue;
         if (s['isDeleted'] == true || s['isDeleted'] == 1) {
           batch.delete('sales_orders', where: 'id = ?', whereArgs: [id]);
         } else {
