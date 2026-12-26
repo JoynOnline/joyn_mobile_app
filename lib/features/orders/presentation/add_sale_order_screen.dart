@@ -535,6 +535,56 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
       final parties = await _salesRepository.getParties();
       if (!mounted) return;
       setState(() => _savedParties = parties);
+
+      // Keep New Sale in sync with remote parties as Party List does.
+      try {
+        final res = await ApiService.fetchParties();
+        final rawList = (res['parties'] ?? res['data']) as List? ?? [];
+        var updated = false;
+        for (final raw in rawList) {
+          final pMap = raw as Map<String, dynamic>;
+          final pid = (pMap['id'] ?? pMap['party_id'] ?? '').toString();
+          final pName = (pMap['name'] ?? '').toString().trim().toLowerCase();
+          final alreadyExists = _savedParties.any((p) =>
+              p.id == pid ||
+              (p.name.trim().toLowerCase() == pName && pName.isNotEmpty));
+
+          if (pid.isNotEmpty && !alreadyExists) {
+            await _salesRepository.upsertPartyFromRemote(PartyModel(
+              id: pid,
+              name: pMap['name']?.toString() ?? '',
+              category: pMap['category']?.toString() ?? '',
+              contactNumber:
+                  (pMap['contact_number'] ?? pMap['phone'] ?? '').toString(),
+              email: pMap['email']?.toString() ?? '',
+              address:
+                  (pMap['billing_address'] ?? pMap['address'] ?? '').toString(),
+              city: pMap['city']?.toString() ?? '',
+              partyType:
+                  (pMap['party_type'] ?? pMap['type'] ?? 'customer').toString(),
+              priorityLevel: (pMap['priority_level'] ?? 'medium').toString(),
+              photoPath: '',
+              createdAt:
+                  DateTime.tryParse(pMap['created_at']?.toString() ?? '') ??
+                      DateTime.now(),
+              openingBalance:
+                  (pMap['opening_balance'] as num?)?.toDouble() ?? 0,
+              balanceType: (pMap['balance_type'] ?? 'toReceive').toString(),
+              creditLimit: (pMap['credit_limit'] as num?)?.toDouble() ?? 0,
+              partyNumber: (pMap['party_number'] as num?)?.toInt(),
+              partyCode: pMap['party_code']?.toString(),
+            ));
+            updated = true;
+          }
+        }
+
+        if (updated && mounted) {
+          final refreshed = await _salesRepository.getParties();
+          setState(() => _savedParties = refreshed);
+        }
+      } catch (e) {
+        debugPrint('Remote fetch parties error: $e');
+      }
     } catch (e) {
       debugPrint('Error loading parties: $e');
     }
@@ -546,6 +596,11 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
       debugPrint('🟢 SAVED ITEMS: ${items.length}');
       if (!mounted) return;
       setState(() => _savedItems = items);
+
+      // Sync cloud items so create and update flows have the latest list.
+      final syncedItems = await _salesRepository.syncItemsFromCloud();
+      if (!mounted) return;
+      setState(() => _savedItems = syncedItems);
     } catch (e) {
       debugPrint('🔴 Error loading items: $e');
     }
@@ -629,6 +684,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
   }
 
   Future<void> _addItem({OrderItemModel? existing}) async {
+    await _loadSavedItems();
     final result = await showDialog<OrderItemModel>(
       context: context,
       builder: (context) => AddOrderItemDialog(
@@ -769,6 +825,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
   }
 
   Future<void> _openCustomerPicker() async {
+    await _loadSavedParties();
     final selected = await showModalBottomSheet<PartyModel>(
       context: context,
       isScrollControlled: true,
