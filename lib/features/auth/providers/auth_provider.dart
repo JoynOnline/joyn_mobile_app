@@ -12,6 +12,7 @@ import '../../../core/services/local_storage_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../business_profile/models/business_profile_model.dart';
+import '../../../core/services/analytics_service.dart';
 
 class AuthState {
   final bool isLoggedIn;
@@ -124,8 +125,11 @@ class AuthState {
     if (gstNumber.isNotEmpty) score += 10;
     if (businessType.isNotEmpty) score += 10;
     if (businessCategory.isNotEmpty) score += 10;
-    if (hasLogo || (logoImagePath != null && logoImagePath!.isNotEmpty)) score += 10;
-    if (hasSignature || (signatureImagePath != null && signatureImagePath!.isNotEmpty)) score += 10;
+    if (hasLogo || (logoImagePath != null && logoImagePath!.isNotEmpty))
+      score += 10;
+    if (hasSignature ||
+        (signatureImagePath != null && signatureImagePath!.isNotEmpty))
+      score += 10;
     return score;
   }
 
@@ -182,10 +186,14 @@ class AuthState {
       email: email ?? this.email,
       resendCountdown: resendCountdown ?? this.resendCountdown,
       isTimerRunning: isTimerRunning ?? this.isTimerRunning,
-      selectedCompany: clearActiveBusiness ? null : (selectedCompany ?? this.selectedCompany),
+      selectedCompany: clearActiveBusiness
+          ? null
+          : (selectedCompany ?? this.selectedCompany),
       createdBusinesses: createdBusinesses ?? this.createdBusinesses,
       userBusinesses: userBusinesses ?? this.userBusinesses,
-      activeBusiness: clearActiveBusiness ? null : (activeBusiness ?? this.activeBusiness),
+      activeBusiness: clearActiveBusiness
+          ? null
+          : (activeBusiness ?? this.activeBusiness),
       ownerName: ownerName ?? this.ownerName,
       gstNumber: gstNumber ?? this.gstNumber,
       businessType: businessType ?? this.businessType,
@@ -204,7 +212,8 @@ class AuthState {
       logoImagePath: logoImagePath ?? this.logoImagePath,
       signatureImagePath: signatureImagePath ?? this.signatureImagePath,
       showGstOnCard: showGstOnCard ?? this.showGstOnCard,
-      showBusinessTypeOnCard: showBusinessTypeOnCard ?? this.showBusinessTypeOnCard,
+      showBusinessTypeOnCard:
+          showBusinessTypeOnCard ?? this.showBusinessTypeOnCard,
       showCategoryOnCard: showCategoryOnCard ?? this.showCategoryOnCard,
       bankName: bankName ?? this.bankName,
       accountNumber: accountNumber ?? this.accountNumber,
@@ -224,10 +233,45 @@ class AuthState {
 class AuthNotifier extends StateNotifier<AuthState> {
   Timer? _timer;
   LocalStorageService? _storage;
-  final BusinessProfileRepository _businessProfileRepository = BusinessProfileRepository();
+  final BusinessProfileRepository _businessProfileRepository =
+      BusinessProfileRepository();
 
   AuthNotifier() : super(const AuthState()) {
     _initStorage();
+  }
+
+  String? _analyticsUserId(Map<String, dynamic> result) {
+    final rawUser = result['user'];
+    final user = rawUser is Map
+        ? Map<String, dynamic>.from(rawUser)
+        : <String, dynamic>{};
+    final candidate =
+        result['userId'] ??
+        result['user_id'] ??
+        result['uid'] ??
+        user['id'] ??
+        user['userId'] ??
+        user['user_id'] ??
+        user['uid'];
+    final userId = candidate?.toString().trim() ?? '';
+    return userId.isEmpty ? null : userId;
+  }
+
+  Future<void> _recordAuthAnalytics({
+    required Map<String, dynamic> result,
+    required String method,
+  }) async {
+    final analyticsUserId = _analyticsUserId(result);
+    await AnalyticsService.setUserId(analyticsUserId);
+
+    final isNewUser = result['isNewUser'];
+    if (analyticsUserId == null || isNewUser is! bool) return;
+
+    if (isNewUser) {
+      await AnalyticsService.logSignUp(method: method, userId: analyticsUserId);
+    } else {
+      await AnalyticsService.logLogin(method: method, userId: analyticsUserId);
+    }
   }
 
   Future<void> _initStorage() async {
@@ -273,12 +317,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final dbProfile = await _businessProfileRepository.getBusinessProfile();
       if (dbProfile != null) {
         state = state.copyWith(
-          businessName: dbProfile.businessName.isNotEmpty ? dbProfile.businessName : state.businessName,
-          ownerName: dbProfile.ownerName.isNotEmpty ? dbProfile.ownerName : state.ownerName,
+          businessName: dbProfile.businessName.isNotEmpty
+              ? dbProfile.businessName
+              : state.businessName,
+          ownerName: dbProfile.ownerName.isNotEmpty
+              ? dbProfile.ownerName
+              : state.ownerName,
           gstNumber: dbProfile.gstNumber,
           businessType: dbProfile.businessType,
           businessCategory: dbProfile.businessCategory,
-          phoneNumber: dbProfile.phone1.isNotEmpty ? dbProfile.phone1 : state.phoneNumber,
+          phoneNumber: dbProfile.phone1.isNotEmpty
+              ? dbProfile.phone1
+              : state.phoneNumber,
           phone2: dbProfile.phone2,
           email: dbProfile.email.isNotEmpty ? dbProfile.email : state.email,
           website: dbProfile.website,
@@ -290,7 +340,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           description: dbProfile.description,
           booksStartDate: dbProfile.booksStartDate,
           logoImagePath: dbProfile.logoPath ?? state.logoImagePath,
-          signatureImagePath: dbProfile.signaturePath ?? state.signatureImagePath,
+          signatureImagePath:
+              dbProfile.signaturePath ?? state.signatureImagePath,
           showGstOnCard: dbProfile.showGstOnCard,
           showBusinessTypeOnCard: dbProfile.showBusinessTypeOnCard,
           showCategoryOnCard: dbProfile.showCategoryOnCard,
@@ -331,9 +382,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Phase 1 API Integration: Verify OTP & Sync JWT Session
-  Future<Map<String, dynamic>> verifyOtpApi(String otp) async {
+  Future<Map<String, dynamic>> verifyOtpApi(
+    String otp, {
+    bool isSignUp = false,
+  }) async {
+    debugPrint('VERIFY OTP METHOD CALLED');
+
     final result = await ApiService.verifyOtp(state.phoneNumber, otp);
+
     if (result['success'] == true) {
+      await _recordAuthAnalytics(result: result, method: 'phone_otp');
+
       await completeLogin();
 
       // Clear any cached session businesses and SQLite tables from a previous user
@@ -342,7 +401,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       final List<dynamic> rawBusinesses = result['businesses'] ?? [];
       final List<UserBusinessModel> parsedBusinesses = rawBusinesses
-          .map((b) => UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)))
+          .map(
+            (b) =>
+                UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)),
+          )
           .toList();
 
       final List<String> userBizNames = parsedBusinesses
@@ -353,7 +415,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // Set ONLY the authenticated user's business list
       await _storage?.setBusinessesList(userBizNames);
 
-      UserBusinessModel? firstBiz = parsedBusinesses.isNotEmpty ? parsedBusinesses.first : null;
+      UserBusinessModel? firstBiz = parsedBusinesses.isNotEmpty
+          ? parsedBusinesses.first
+          : null;
       if (firstBiz != null) {
         await ApiService.saveActiveBusinessId(firstBiz.id);
         await _storage?.setBusinessName(firstBiz.businessName);
@@ -380,6 +444,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String email,
     String? displayName,
     String? photoUrl,
+    bool isSignUp = false,
   }) async {
     final result = await ApiService.googleAuth(
       email: email,
@@ -387,6 +452,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       photoUrl: photoUrl,
     );
     if (result['success'] == true) {
+      await _recordAuthAnalytics(result: result, method: 'google');
       await completeLogin();
 
       await ApiService.clearActiveBusinessId();
@@ -397,7 +463,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       final List<dynamic> rawBusinesses = result['businesses'] ?? [];
       final List<UserBusinessModel> parsedBusinesses = rawBusinesses
-          .map((b) => UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)))
+          .map(
+            (b) =>
+                UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)),
+          )
           .toList();
 
       final List<String> userBizNames = parsedBusinesses
@@ -407,7 +476,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       await _storage?.setBusinessesList(userBizNames);
 
-      UserBusinessModel? firstBiz = parsedBusinesses.isNotEmpty ? parsedBusinesses.first : null;
+      UserBusinessModel? firstBiz = parsedBusinesses.isNotEmpty
+          ? parsedBusinesses.first
+          : null;
       if (firstBiz != null) {
         await ApiService.saveActiveBusinessId(firstBiz.id);
         await _storage?.setBusinessName(firstBiz.businessName);
@@ -453,11 +524,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       mode: isSignUp ? 'signup' : 'login',
     );
     if (result['success'] == true) {
+      await _recordAuthAnalytics(result: result, method: 'apple');
       await completeLogin();
 
-      final userMap = result['user'] is Map ? Map<String, dynamic>.from(result['user']) : <String, dynamic>{};
+      final userMap = result['user'] is Map
+          ? Map<String, dynamic>.from(result['user'])
+          : <String, dynamic>{};
       final resolvedEmail = (email ?? userMap['email'] ?? '').toString();
-      final resolvedName = (displayName ?? userMap['fullName'] ?? '').toString();
+      final resolvedName = (displayName ?? userMap['fullName'] ?? '')
+          .toString();
 
       await ApiService.clearActiveBusinessId();
       await _storage?.clearUserSession();
@@ -467,7 +542,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       final List<dynamic> rawBusinesses = result['businesses'] ?? [];
       final List<UserBusinessModel> parsedBusinesses = rawBusinesses
-          .map((b) => UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)))
+          .map(
+            (b) =>
+                UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)),
+          )
           .toList();
 
       final List<String> userBizNames = parsedBusinesses
@@ -477,7 +555,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       await _storage?.setBusinessesList(userBizNames);
 
-      UserBusinessModel? firstBiz = parsedBusinesses.isNotEmpty ? parsedBusinesses.first : null;
+      UserBusinessModel? firstBiz = parsedBusinesses.isNotEmpty
+          ? parsedBusinesses.first
+          : null;
       if (firstBiz != null) {
         await ApiService.saveActiveBusinessId(firstBiz.id);
         await _storage?.setBusinessName(firstBiz.businessName);
@@ -513,7 +593,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (result['success'] == true && result['businesses'] != null) {
       final List<dynamic> rawBusinesses = result['businesses'];
       final List<UserBusinessModel> parsedBusinesses = rawBusinesses
-          .map((b) => UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)))
+          .map(
+            (b) =>
+                UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)),
+          )
           .toList();
 
       final List<String> userBizNames = parsedBusinesses
@@ -564,12 +647,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         .toList();
     final remainingNames = remainingBusinesses.isNotEmpty
         ? remainingBusinesses
-            .map((b) => b.businessName)
-            .where((n) => n.isNotEmpty)
-            .toList()
-        : state.createdBusinesses
-            .where((n) => n != businessName)
-            .toList();
+              .map((b) => b.businessName)
+              .where((n) => n.isNotEmpty)
+              .toList()
+        : state.createdBusinesses.where((n) => n != businessName).toList();
 
     state = state.copyWith(
       clearActiveBusiness: true,
@@ -609,7 +690,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (newBusiness.isNotEmpty) await _storage?.setBusinessName(newBusiness);
     if (newEmail.isNotEmpty) await _storage?.setEmail(newEmail);
 
-    List<UserBusinessModel> updatedUserBusinesses = List.from(state.userBusinesses);
+    List<UserBusinessModel> updatedUserBusinesses = List.from(
+      state.userBusinesses,
+    );
     UserBusinessModel? createdBizModel;
 
     if (newBusiness.isNotEmpty) {
@@ -662,7 +745,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
 
     final updatedBusinesses = updatedUserBusinesses.isNotEmpty
-        ? updatedUserBusinesses.map((b) => b.businessName).where((n) => n.isNotEmpty).toList()
+        ? updatedUserBusinesses
+              .map((b) => b.businessName)
+              .where((n) => n.isNotEmpty)
+              .toList()
         : (_storage?.businessesList ?? state.createdBusinesses);
     if (updatedBusinesses.isNotEmpty) {
       await _storage?.setBusinessesList(updatedBusinesses);
@@ -738,10 +824,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (hasSignature != null) await _storage?.setHasSignature(hasSignature);
 
     if (logoImagePath != null) await _storage?.setLogoImagePath(logoImagePath);
-    if (signatureImagePath != null) await _storage?.setSignatureImagePath(signatureImagePath);
+    if (signatureImagePath != null)
+      await _storage?.setSignatureImagePath(signatureImagePath);
     if (showGstOnCard != null) await _storage?.setShowGstOnCard(showGstOnCard);
-    if (showBusinessTypeOnCard != null) await _storage?.setShowBusinessTypeOnCard(showBusinessTypeOnCard);
-    if (showCategoryOnCard != null) await _storage?.setShowCategoryOnCard(showCategoryOnCard);
+    if (showBusinessTypeOnCard != null)
+      await _storage?.setShowBusinessTypeOnCard(showBusinessTypeOnCard);
+    if (showCategoryOnCard != null)
+      await _storage?.setShowCategoryOnCard(showCategoryOnCard);
 
     String? resolvedLogoUrl = logoUrl ?? state.logoUrl;
     if (logoImagePath != null && logoImagePath.isNotEmpty) {
@@ -781,7 +870,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       logoPath: logoImagePath,
       signaturePath: signatureImagePath,
       showGstOnCard: showGstOnCard ?? state.showGstOnCard,
-      showBusinessTypeOnCard: showBusinessTypeOnCard ?? state.showBusinessTypeOnCard,
+      showBusinessTypeOnCard:
+          showBusinessTypeOnCard ?? state.showBusinessTypeOnCard,
       showCategoryOnCard: showCategoryOnCard ?? state.showCategoryOnCard,
       updatedAt: DateTime.now(),
       bankName: bankName ?? state.bankName,
@@ -800,7 +890,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _businessProfileRepository.saveBusinessProfile(profile);
 
     // Sync Business Profile & Branding with Cloud Backend API (Phase 1 & Phase 8)
-    final activeBizId = state.activeBusiness?.id ?? await ApiService.getActiveBusinessId();
+    final activeBizId =
+        state.activeBusiness?.id ?? await ApiService.getActiveBusinessId();
     UserBusinessModel? syncedBiz;
     try {
       final res = await ApiService.createBusiness({
@@ -858,9 +949,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       },
     );
 
-    List<UserBusinessModel> updatedUserBusinesses = List.from(state.userBusinesses);
+    List<UserBusinessModel> updatedUserBusinesses = List.from(
+      state.userBusinesses,
+    );
     if (syncedBiz != null) {
-      final idx = updatedUserBusinesses.indexWhere((b) => b.id == syncedBiz!.id);
+      final idx = updatedUserBusinesses.indexWhere(
+        (b) => b.id == syncedBiz!.id,
+      );
       if (idx >= 0) {
         updatedUserBusinesses[idx] = syncedBiz;
       } else {
@@ -869,7 +964,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
 
     final updatedBusinesses = updatedUserBusinesses.isNotEmpty
-        ? updatedUserBusinesses.map((b) => b.businessName).where((n) => n.isNotEmpty).toList()
+        ? updatedUserBusinesses
+              .map((b) => b.businessName)
+              .where((n) => n.isNotEmpty)
+              .toList()
         : (_storage?.businessesList ?? state.createdBusinesses);
     if (updatedBusinesses.isNotEmpty) {
       await _storage?.setBusinessesList(updatedBusinesses);
@@ -898,9 +996,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       logoImagePath: logoImagePath ?? state.logoImagePath,
       signatureImagePath: signatureImagePath ?? state.signatureImagePath,
       showGstOnCard: showGstOnCard ?? state.showGstOnCard,
-      showBusinessTypeOnCard: showBusinessTypeOnCard ?? state.showBusinessTypeOnCard,
+      showBusinessTypeOnCard:
+          showBusinessTypeOnCard ?? state.showBusinessTypeOnCard,
       showCategoryOnCard: showCategoryOnCard ?? state.showCategoryOnCard,
-      selectedCompany: businessName.isNotEmpty ? businessName : state.selectedCompany,
+      selectedCompany: businessName.isNotEmpty
+          ? businessName
+          : state.selectedCompany,
       createdBusinesses: updatedBusinesses,
       userBusinesses: updatedUserBusinesses,
       activeBusiness: syncedBiz ?? state.activeBusiness,
@@ -935,7 +1036,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<String?> _materializeDataUriToFile(String? dataUri, String fileName) async {
+  Future<String?> _materializeDataUriToFile(
+    String? dataUri,
+    String fileName,
+  ) async {
     if (dataUri == null || !dataUri.startsWith('data:image')) return null;
     try {
       final commaIndex = dataUri.indexOf(',');
@@ -964,7 +1068,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
 
     if (encoded == null) return false;
-    final res = await ApiService.uploadBusinessSignature(signatureData: encoded);
+    final res = await ApiService.uploadBusinessSignature(
+      signatureData: encoded,
+    );
     return res['success'] == true;
   }
 
@@ -985,7 +1091,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> syncBusinessProfileFromBackend([String? businessId]) async {
-    final targetBizId = businessId ??
+    final targetBizId =
+        businessId ??
         state.activeBusiness?.id ??
         await ApiService.getActiveBusinessId();
     if (targetBizId == null || targetBizId.isEmpty) return;
@@ -1054,9 +1161,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
     }
 
-    final hasLogo = (localLogoPath != null && File(localLogoPath).existsSync()) ||
+    final hasLogo =
+        (localLogoPath != null && File(localLogoPath).existsSync()) ||
         (remoteLogoUrl != null && remoteLogoUrl.isNotEmpty);
-    final hasSig = (localSigPath != null && File(localSigPath).existsSync()) ||
+    final hasSig =
+        (localSigPath != null && File(localSigPath).existsSync()) ||
         (remoteSigUrl != null && remoteSigUrl.isNotEmpty);
 
     if (bName.isNotEmpty) await _storage?.setBusinessName(bName);
@@ -1080,7 +1189,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _storage?.setHasLogo(hasLogo);
     await _storage?.setHasSignature(hasSig);
     if (localLogoPath != null) await _storage?.setLogoImagePath(localLogoPath);
-    if (localSigPath != null) await _storage?.setSignatureImagePath(localSigPath);
+    if (localSigPath != null)
+      await _storage?.setSignatureImagePath(localSigPath);
 
     final profile = BusinessProfileModel(
       businessName: bName,
@@ -1178,11 +1288,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     });
   }
 
-  Future<void> selectCompany(String companyName, [UserBusinessModel? business]) async {
+  Future<void> selectCompany(
+    String companyName, [
+    UserBusinessModel? business,
+  ]) async {
     UserBusinessModel? target = business;
     if (target == null && state.userBusinesses.isNotEmpty) {
       try {
-        target = state.userBusinesses.firstWhere((b) => b.businessName == companyName);
+        target = state.userBusinesses.firstWhere(
+          (b) => b.businessName == companyName,
+        );
       } catch (_) {
         target = null;
       }
@@ -1210,8 +1325,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       businessName: companyName,
       activeBusiness: target ?? state.activeBusiness,
       isLoggedIn: true,
-      userName: isSwitchingBusiness && target.ownerName.isNotEmpty ? target.ownerName : state.userName,
-      ownerName: isSwitchingBusiness ? (target.ownerName.isNotEmpty ? target.ownerName : '') : state.ownerName,
+      userName: isSwitchingBusiness && target.ownerName.isNotEmpty
+          ? target.ownerName
+          : state.userName,
+      ownerName: isSwitchingBusiness
+          ? (target.ownerName.isNotEmpty ? target.ownerName : '')
+          : state.ownerName,
       gstNumber: isSwitchingBusiness ? target.gstNumber : state.gstNumber,
       phone2: isSwitchingBusiness ? '' : state.phone2,
       website: isSwitchingBusiness ? '' : state.website,
@@ -1257,6 +1376,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _storage?.setPhoneNumber('');
     await DatabaseHelper().clearUserData();
     await _storage?.setLoggedIn(false);
+    await AnalyticsService.setUserId(null);
     state = state.copyWith(
       isLoggedIn: false,
       clearActiveBusiness: true,

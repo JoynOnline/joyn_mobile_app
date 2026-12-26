@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show SnackBar, Text;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import 'api_service.dart';
+import 'update_service.dart' show scaffoldMessengerKey;
 
 class SyncService {
   static const String _keyLastSync = 'last_sync_timestamp';
@@ -69,7 +71,8 @@ class SyncService {
         'salesOrders': [],
         'purchaseOrders': [],
         'payments': [],
-        'expenses': []
+        'expenses': [],
+        'locations': []
       };
     }
     try {
@@ -94,7 +97,8 @@ class SyncService {
         (pending['salesOrders'] as List?)?.isNotEmpty == true ||
         (pending['purchaseOrders'] as List?)?.isNotEmpty == true ||
         (pending['payments'] as List?)?.isNotEmpty == true ||
-        (pending['expenses'] as List?)?.isNotEmpty == true;
+        (pending['expenses'] as List?)?.isNotEmpty == true ||
+        (pending['locations'] as List?)?.isNotEmpty == true;
 
     Map<String, dynamic> pushStats = {};
 
@@ -108,6 +112,14 @@ class SyncService {
 
       if (pushRes['success'] == true) {
         await clearPendingMutations();
+        // Deletes refused because items still use the location: tell the user why.
+        final conflicts = pushRes['locationConflicts'] as List? ?? [];
+        if (conflicts.isNotEmpty) {
+          scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
+            content: Text(conflicts.map((c) => c['message']).join('\n')),
+            duration: const Duration(seconds: 6),
+          ));
+        }
         pushStats = pushRes['stats'] ?? pushRes['processed'] ?? {};
         debugPrint('SyncService: Push completed successfully. Stats: $pushStats');
       } else {

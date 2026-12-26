@@ -5,7 +5,17 @@ import 'package:sqflite/sqflite.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/sync_service.dart';
+import '../../../core/services/analytics_service.dart';
 import 'package:joyn/features/orders/models/sales_models.dart';
+
+/// A location could not be saved; [message] says why.
+class LocationSaveException implements Exception {
+  final String message;
+  const LocationSaveException(this.message);
+
+  @override
+  String toString() => message;
+}
 
 class SalesRepository {
   final DatabaseHelper _dbHelper = DatabaseHelper();
@@ -44,35 +54,71 @@ class SalesRepository {
       } catch (_) {}
     }
 
-    await tryAlter("ALTER TABLE parties ADD COLUMN openingBalance REAL DEFAULT 0");
-    await tryAlter("ALTER TABLE parties ADD COLUMN balanceType TEXT DEFAULT 'toReceive'");
+    await tryAlter(
+      "ALTER TABLE parties ADD COLUMN openingBalance REAL DEFAULT 0",
+    );
+    await tryAlter(
+      "ALTER TABLE parties ADD COLUMN balanceType TEXT DEFAULT 'toReceive'",
+    );
     await tryAlter("ALTER TABLE parties ADD COLUMN creditLimit REAL");
     await tryAlter("ALTER TABLE parties ADD COLUMN city TEXT DEFAULT ''");
-    await tryAlter("ALTER TABLE parties ADD COLUMN partyType TEXT DEFAULT 'customer'");
-    await tryAlter("ALTER TABLE parties ADD COLUMN priorityLevel TEXT DEFAULT 'medium'");
+    await tryAlter(
+      "ALTER TABLE parties ADD COLUMN partyType TEXT DEFAULT 'customer'",
+    );
+    await tryAlter(
+      "ALTER TABLE parties ADD COLUMN priorityLevel TEXT DEFAULT 'medium'",
+    );
     await tryAlter("ALTER TABLE parties ADD COLUMN photoPath TEXT DEFAULT ''");
     await tryAlter("ALTER TABLE parties ADD COLUMN avatarIndex INTEGER");
 
     await tryAlter("ALTER TABLE items ADD COLUMN qty INTEGER DEFAULT 0");
     await tryAlter("ALTER TABLE items ADD COLUMN hsnSac TEXT DEFAULT ''");
     await tryAlter("ALTER TABLE items ADD COLUMN location TEXT DEFAULT ''");
-    await tryAlter("ALTER TABLE items ADD COLUMN barcodeMode TEXT DEFAULT 'same'");
-    await tryAlter("ALTER TABLE items ADD COLUMN salePriceTaxMode TEXT DEFAULT 'withoutTax'");
-    await tryAlter("ALTER TABLE items ADD COLUMN discountOnSalePrice REAL DEFAULT 0");
-    await tryAlter("ALTER TABLE items ADD COLUMN discountType TEXT DEFAULT 'percentage'");
-    await tryAlter("ALTER TABLE items ADD COLUMN purchasePriceTaxMode TEXT DEFAULT 'withoutTax'");
-    await tryAlter("ALTER TABLE items ADD COLUMN taxRateLabel TEXT DEFAULT 'None'");
-    await tryAlter("ALTER TABLE items ADD COLUMN taxRatePercent REAL DEFAULT 0");
+    await tryAlter(
+      "ALTER TABLE items ADD COLUMN barcodeMode TEXT DEFAULT 'same'",
+    );
+    await tryAlter(
+      "ALTER TABLE items ADD COLUMN salePriceTaxMode TEXT DEFAULT 'withoutTax'",
+    );
+    await tryAlter(
+      "ALTER TABLE items ADD COLUMN discountOnSalePrice REAL DEFAULT 0",
+    );
+    await tryAlter(
+      "ALTER TABLE items ADD COLUMN discountType TEXT DEFAULT 'percentage'",
+    );
+    await tryAlter(
+      "ALTER TABLE items ADD COLUMN purchasePriceTaxMode TEXT DEFAULT 'withoutTax'",
+    );
+    await tryAlter(
+      "ALTER TABLE items ADD COLUMN taxRateLabel TEXT DEFAULT 'None'",
+    );
+    await tryAlter(
+      "ALTER TABLE items ADD COLUMN taxRatePercent REAL DEFAULT 0",
+    );
 
-    await tryAlter("ALTER TABLE sales_orders ADD COLUMN partyId TEXT DEFAULT ''");
-    await tryAlter("ALTER TABLE sales_orders ADD COLUMN receivedAmount REAL DEFAULT 0");
-    await tryAlter("ALTER TABLE sales_orders ADD COLUMN paymentType TEXT DEFAULT 'Cash'");
-    await tryAlter("ALTER TABLE sales_orders ADD COLUMN stateOfSupply TEXT DEFAULT ''");
-    await tryAlter("ALTER TABLE sales_orders ADD COLUMN description TEXT DEFAULT ''");
-    await tryAlter("ALTER TABLE sales_orders ADD COLUMN termsAndConditions TEXT DEFAULT ''");
+    await tryAlter(
+      "ALTER TABLE sales_orders ADD COLUMN partyId TEXT DEFAULT ''",
+    );
+    await tryAlter(
+      "ALTER TABLE sales_orders ADD COLUMN receivedAmount REAL DEFAULT 0",
+    );
+    await tryAlter(
+      "ALTER TABLE sales_orders ADD COLUMN paymentType TEXT DEFAULT 'Cash'",
+    );
+    await tryAlter(
+      "ALTER TABLE sales_orders ADD COLUMN stateOfSupply TEXT DEFAULT ''",
+    );
+    await tryAlter(
+      "ALTER TABLE sales_orders ADD COLUMN description TEXT DEFAULT ''",
+    );
+    await tryAlter(
+      "ALTER TABLE sales_orders ADD COLUMN termsAndConditions TEXT DEFAULT ''",
+    );
 
     // ✅ purchase_orders me partyId column
-    await tryAlter("ALTER TABLE purchase_orders ADD COLUMN partyId TEXT DEFAULT ''");
+    await tryAlter(
+      "ALTER TABLE purchase_orders ADD COLUMN partyId TEXT DEFAULT ''",
+    );
 
     // ✅ Unique ID and Numbers for Parties and Items
     await tryAlter("ALTER TABLE parties ADD COLUMN partyNumber INTEGER");
@@ -82,19 +128,28 @@ class SalesRepository {
 
     // Backfill existing parties missing numbers
     try {
-      final partiesMissing = await db.query('parties',
-          where: 'partyNumber IS NULL OR partyNumber = 0',
-          orderBy: 'createdAt ASC');
+      final partiesMissing = await db.query(
+        'parties',
+        where: 'partyNumber IS NULL OR partyNumber = 0',
+        orderBy: 'createdAt ASC',
+      );
       if (partiesMissing.isNotEmpty) {
-        int currentPartyNum = (Sqflite.firstIntValue(
-                await db.rawQuery('SELECT MAX(partyNumber) FROM parties')) ?? 1000);
+        int currentPartyNum =
+            (Sqflite.firstIntValue(
+              await db.rawQuery('SELECT MAX(partyNumber) FROM parties'),
+            ) ??
+            1000);
         if (currentPartyNum < 1000) currentPartyNum = 1000;
         for (final p in partiesMissing) {
           currentPartyNum++;
           final id = p['id'] as String;
           final code = 'PRT-$currentPartyNum';
-          await db.update('parties', {'partyNumber': currentPartyNum, 'partyCode': code},
-              where: 'id = ?', whereArgs: [id]);
+          await db.update(
+            'parties',
+            {'partyNumber': currentPartyNum, 'partyCode': code},
+            where: 'id = ?',
+            whereArgs: [id],
+          );
         }
       }
     } catch (e) {
@@ -103,19 +158,28 @@ class SalesRepository {
 
     // Backfill existing items missing numbers
     try {
-      final itemsMissing = await db.query('items',
-          where: 'itemNumber IS NULL OR itemNumber = 0',
-          orderBy: 'createdAt ASC');
+      final itemsMissing = await db.query(
+        'items',
+        where: 'itemNumber IS NULL OR itemNumber = 0',
+        orderBy: 'createdAt ASC',
+      );
       if (itemsMissing.isNotEmpty) {
-        int currentItemNum = (Sqflite.firstIntValue(
-                await db.rawQuery('SELECT MAX(itemNumber) FROM items')) ?? 1000);
+        int currentItemNum =
+            (Sqflite.firstIntValue(
+              await db.rawQuery('SELECT MAX(itemNumber) FROM items'),
+            ) ??
+            1000);
         if (currentItemNum < 1000) currentItemNum = 1000;
         for (final i in itemsMissing) {
           currentItemNum++;
           final id = i['id'] as String;
           final code = 'ITM-$currentItemNum';
-          await db.update('items', {'itemNumber': currentItemNum, 'itemCode': code},
-              where: 'id = ?', whereArgs: [id]);
+          await db.update(
+            'items',
+            {'itemNumber': currentItemNum, 'itemCode': code},
+            where: 'id = ?',
+            whereArgs: [id],
+          );
         }
       }
     } catch (e) {
@@ -145,14 +209,25 @@ class SalesRepository {
       )
     ''');
 
-    final catCount = Sqflite.firstIntValue(
-        await db.rawQuery('SELECT COUNT(*) FROM categories')) ?? 0;
+    final catCount =
+        Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM categories'),
+        ) ??
+        0;
     if (catCount == 0) {
       final now = DateTime.now().toIso8601String();
-      final defaults = ['Grocery', 'Electronics', 'Garments', 'Stationery', 'Other'];
+      final defaults = [
+        'Grocery',
+        'Electronics',
+        'Garments',
+        'Stationery',
+        'Other',
+      ];
       for (final c in defaults) {
-        await db.insert('categories', {'name': c, 'createdAt': now},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
+        await db.insert('categories', {
+          'name': c,
+          'createdAt': now,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
     }
 
@@ -164,16 +239,7 @@ class SalesRepository {
       )
     ''');
 
-    final locCount = Sqflite.firstIntValue(
-        await db.rawQuery('SELECT COUNT(*) FROM locations')) ?? 0;
-    if (locCount == 0) {
-      final now = DateTime.now().toIso8601String();
-      final defaults = ['Select Location', 'Rack A1', 'Rack A2', 'Warehouse 1', 'Store Front'];
-      for (final l in defaults) {
-        await db.insert('locations', {'name': l, 'createdAt': now},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
-      }
-    }
+    // No default locations: the list comes from the server, like on the web.
 
     _migrated = true;
     return db;
@@ -220,7 +286,9 @@ class SalesRepository {
     // Clean up duplicate rows from SQLite in background
     if (duplicateIdsToDelete.isNotEmpty) {
       for (final dupId in duplicateIdsToDelete) {
-        db.delete('parties', where: 'id = ?', whereArgs: [dupId]).catchError((_) => 0);
+        db
+            .delete('parties', where: 'id = ?', whereArgs: [dupId])
+            .catchError((_) => 0);
       }
     }
 
@@ -230,7 +298,12 @@ class SalesRepository {
   Future<PartyModel?> getPartyById(String id) async {
     if (id.isEmpty) return null;
     final db = await _readyDb();
-    final maps = await db.query('parties', where: 'id = ?', whereArgs: [id], limit: 1);
+    final maps = await db.query(
+      'parties',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
     if (maps.isEmpty) return null;
     return PartyModel.fromDb(maps.first);
   }
@@ -278,7 +351,8 @@ class SalesRepository {
     final cleanName = party.name.trim().toLowerCase();
     final existing = await db.query(
       'parties',
-      where: '(id = ? OR (LOWER(TRIM(name)) = ? AND ? != "")) AND businessId = ?',
+      where:
+          '(id = ? OR (LOWER(TRIM(name)) = ? AND ? != "")) AND businessId = ?',
       whereArgs: [party.id, cleanName, party.name.trim(), bizId],
       limit: 1,
     );
@@ -294,8 +368,11 @@ class SalesRepository {
     }
 
     if (partyNum <= 0) {
-      final maxVal = Sqflite.firstIntValue(
-              await db.rawQuery('SELECT MAX(partyNumber) FROM parties')) ?? 1000;
+      final maxVal =
+          Sqflite.firstIntValue(
+            await db.rawQuery('SELECT MAX(partyNumber) FROM parties'),
+          ) ??
+          1000;
       partyNum = (maxVal < 1000 ? 1000 : maxVal) + 1;
       partyCode = 'PRT-$partyNum';
     }
@@ -307,11 +384,25 @@ class SalesRepository {
     );
 
     if (existing.isNotEmpty) {
-      await db.update('parties', _withBiz(partyToSave.toDb(), bizId),
-          where: 'id = ?', whereArgs: [targetId]);
+      await db.update(
+        'parties',
+        _withBiz(partyToSave.toDb(), bizId),
+        where: 'id = ?',
+        whereArgs: [targetId],
+      );
     } else {
-      await db.insert('parties', _withBiz(partyToSave.toDb(), bizId),
-          conflictAlgorithm: ConflictAlgorithm.replace);
+      await db.insert(
+        'parties',
+        _withBiz(partyToSave.toDb(), bizId),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    if (existing.isEmpty) {
+      await AnalyticsService.logPartyAdded(
+        platform: AnalyticsService.platform,
+        partyType: partyToSave.partyType.toLowerCase(),
+      );
     }
 
     final apiPayload = {
@@ -331,24 +422,32 @@ class SalesRepository {
     };
 
     try {
-      ApiService.createParty(apiPayload).then((res) async {
-        if (res['success'] != true) {
-          final sync = await SyncService.getInstance();
-          await sync.queueMutation(collection: 'parties', data: apiPayload);
-        }
-      }).catchError((_) async {
-        final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'parties', data: apiPayload);
-      });
+      ApiService.createParty(apiPayload)
+          .then((res) async {
+            if (res['success'] != true) {
+              final sync = await SyncService.getInstance();
+              await sync.queueMutation(collection: 'parties', data: apiPayload);
+            }
+          })
+          .catchError((_) async {
+            final sync = await SyncService.getInstance();
+            await sync.queueMutation(collection: 'parties', data: apiPayload);
+          });
     } catch (_) {
-      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'parties', data: apiPayload));
+      SyncService.getInstance().then(
+        (sync) => sync.queueMutation(collection: 'parties', data: apiPayload),
+      );
     }
   }
 
   Future<void> updateParty(PartyModel party) async {
     final db = await _readyDb();
-    await db.update('parties', party.toDb(),
-        where: 'id = ?', whereArgs: [party.id]);
+    await db.update(
+      'parties',
+      party.toDb(),
+      where: 'id = ?',
+      whereArgs: [party.id],
+    );
 
     final apiPayload = {
       'id': party.id,
@@ -369,17 +468,21 @@ class SalesRepository {
     };
 
     try {
-      ApiService.createParty(apiPayload).then((res) async {
-        if (res['success'] != true) {
-          final sync = await SyncService.getInstance();
-          await sync.queueMutation(collection: 'parties', data: apiPayload);
-        }
-      }).catchError((_) async {
-        final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'parties', data: apiPayload);
-      });
+      ApiService.createParty(apiPayload)
+          .then((res) async {
+            if (res['success'] != true) {
+              final sync = await SyncService.getInstance();
+              await sync.queueMutation(collection: 'parties', data: apiPayload);
+            }
+          })
+          .catchError((_) async {
+            final sync = await SyncService.getInstance();
+            await sync.queueMutation(collection: 'parties', data: apiPayload);
+          });
     } catch (_) {
-      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'parties', data: apiPayload));
+      SyncService.getInstance().then(
+        (sync) => sync.queueMutation(collection: 'parties', data: apiPayload),
+      );
     }
   }
 
@@ -393,11 +496,17 @@ class SalesRepository {
         await _removePendingDelete('pending_deleted_parties', id);
       } else {
         final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'parties', data: {'id': id, 'isDeleted': 1});
+        await sync.queueMutation(
+          collection: 'parties',
+          data: {'id': id, 'isDeleted': 1},
+        );
       }
     } catch (_) {
       final sync = await SyncService.getInstance();
-      await sync.queueMutation(collection: 'parties', data: {'id': id, 'isDeleted': 1});
+      await sync.queueMutation(
+        collection: 'parties',
+        data: {'id': id, 'isDeleted': 1},
+      );
     }
   }
 
@@ -424,15 +533,23 @@ class SalesRepository {
   }
 
   /// Sync Items from Cloud PostgreSQL Backend into local SQLite
-  Future<List<InventoryItemModel>> syncItemsFromCloud([String? businessId]) async {
+  Future<List<InventoryItemModel>> syncItemsFromCloud([
+    String? businessId,
+  ]) async {
     try {
       final res = await ApiService.fetchItems(businessId);
       if (res['success'] == true && res['items'] is List) {
         final db = await _readyDb();
         final bizId = await _activeBusinessId(businessId);
-        final pendingDeleted = await _getPendingDeletes('pending_deleted_items');
+        final pendingDeleted = await _getPendingDeletes(
+          'pending_deleted_items',
+        );
         final cloudItems = (res['items'] as List)
-            .map((raw) => InventoryItemModel.fromDb(Map<String, dynamic>.from(raw as Map)))
+            .map(
+              (raw) => InventoryItemModel.fromDb(
+                Map<String, dynamic>.from(raw as Map),
+              ),
+            )
             .where((it) => !pendingDeleted.contains(it.id))
             .toList();
         for (final it in cloudItems) {
@@ -450,8 +567,11 @@ class SalesRepository {
     return getItems();
   }
 
-  Map<String, dynamic> _buildItemApiPayload(InventoryItemModel item,
-      {int? itemNum, String? itemCode}) {
+  Map<String, dynamic> _buildItemApiPayload(
+    InventoryItemModel item, {
+    int? itemNum,
+    String? itemCode,
+  }) {
     return {
       'id': item.id,
       'name': item.name,
@@ -478,6 +598,7 @@ class SalesRepository {
 
   Future<InventoryItemModel> insertItem(InventoryItemModel item) async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
 
     // Prevent local duplicate items with the same trimmed name
     final existingByName = await db.query(
@@ -491,17 +612,21 @@ class SalesRepository {
         ? (existingByName.first['id'] as String)
         : item.id;
 
-    int itemNum = item.itemNumber ??
+    int itemNum =
+        item.itemNumber ??
         (existingByName.isNotEmpty
             ? (existingByName.first['itemNumber'] as num?)?.toInt() ?? 0
             : 0);
-    String itemCode = item.itemCode ??
+    String itemCode =
+        item.itemCode ??
         (existingByName.isNotEmpty
             ? (existingByName.first['itemCode'] as String?) ?? ''
             : '');
     if (itemNum <= 0) {
-      final maxVal = Sqflite.firstIntValue(
-              await db.rawQuery('SELECT MAX(itemNumber) FROM items')) ??
+      final maxVal =
+          Sqflite.firstIntValue(
+            await db.rawQuery('SELECT MAX(itemNumber) FROM items'),
+          ) ??
           1000;
       itemNum = (maxVal < 1000 ? 1000 : maxVal) + 1;
       itemCode = 'ITM-$itemNum';
@@ -533,12 +658,17 @@ class SalesRepository {
       itemCode: itemCode,
     );
 
-    final bizId = await _activeBusinessId();
-    await db.insert('items', _withBiz(itemToSave.toDb(), bizId),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'items',
+      _withBiz(itemToSave.toDb(), bizId),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
 
-    final apiPayload = _buildItemApiPayload(itemToSave,
-        itemNum: itemNum, itemCode: itemCode);
+    final apiPayload = _buildItemApiPayload(
+      itemToSave,
+      itemNum: itemNum,
+      itemCode: itemCode,
+    );
 
     try {
       final res = await ApiService.createItem(apiPayload);
@@ -574,13 +704,22 @@ class SalesRepository {
             itemNumber: remoteNum,
             itemCode: remoteCode,
           );
-          await db.insert('items', _withBiz(itemToSave.toDb(), bizId),
-              conflictAlgorithm: ConflictAlgorithm.replace);
+          await db.insert(
+            'items',
+            _withBiz(itemToSave.toDb(), bizId),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
         } else if (remoteNum != itemNum || remoteCode != itemCode) {
           itemToSave = itemToSave.copyWith(
-              itemNumber: remoteNum, itemCode: remoteCode);
-          await db.update('items', _withBiz(itemToSave.toDb(), bizId),
-              where: 'id = ?', whereArgs: [itemToSave.id]);
+            itemNumber: remoteNum,
+            itemCode: remoteCode,
+          );
+          await db.update(
+            'items',
+            _withBiz(itemToSave.toDb(), bizId),
+            where: 'id = ?',
+            whereArgs: [itemToSave.id],
+          );
         }
       } else {
         final sync = await SyncService.getInstance();
@@ -591,14 +730,22 @@ class SalesRepository {
       await sync.queueMutation(collection: 'items', data: apiPayload);
     }
 
+    if (existingByName.isEmpty) {
+      await AnalyticsService.logItemAdded(platform: AnalyticsService.platform);
+    }
+
     return itemToSave;
   }
 
   Future<void> updateItem(InventoryItemModel item) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
-    await db.update('items', _withBiz(item.toDb(), bizId),
-        where: 'id = ?', whereArgs: [item.id]);
+    await db.update(
+      'items',
+      _withBiz(item.toDb(), bizId),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
 
     final apiPayload = _buildItemApiPayload(item);
 
@@ -624,11 +771,17 @@ class SalesRepository {
         await _removePendingDelete('pending_deleted_items', id);
       } else {
         final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'items', data: {'id': id, 'isDeleted': 1});
+        await sync.queueMutation(
+          collection: 'items',
+          data: {'id': id, 'isDeleted': 1},
+        );
       }
     } catch (_) {
       final sync = await SyncService.getInstance();
-      await sync.queueMutation(collection: 'items', data: {'id': id, 'isDeleted': 1});
+      await sync.queueMutation(
+        collection: 'items',
+        data: {'id': id, 'isDeleted': 1},
+      );
     }
   }
 
@@ -639,8 +792,12 @@ class SalesRepository {
 
   Future<void> updateItemStock(String itemId, int newStock) async {
     final db = await _readyDb();
-    await db.update('items', {'stock': newStock},
-        where: 'id = ?', whereArgs: [itemId]);
+    await db.update(
+      'items',
+      {'stock': newStock},
+      where: 'id = ?',
+      whereArgs: [itemId],
+    );
   }
 
   // ============ SALES ORDERS ============
@@ -659,7 +816,9 @@ class SalesRepository {
 
   // ✅ partyId se match karega, agar khaali ho to customerName se fallback
   Future<List<SaleOrderModel>> getSaleOrdersForParty(
-      String partyId, String partyName) async {
+    String partyId,
+    String partyName,
+  ) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
     final nameKey = partyName.trim().toLowerCase();
@@ -670,11 +829,13 @@ class SalesRepository {
       maps = await db.query(
         'sales_orders',
         where:
-        'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(customerName)) = ?))',
+            'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(customerName)) = ?))',
         whereArgs: [bizId, partyId, nameKey],
         orderBy: 'createdAt DESC',
       );
-      debugPrint('🔎 getSaleOrdersForParty("$partyId","$partyName") → ${maps.length} rows');
+      debugPrint(
+        '🔎 getSaleOrdersForParty("$partyId","$partyName") → ${maps.length} rows',
+      );
       return maps.map((map) => SaleOrderModel.fromDb(map)).toList();
     } catch (e) {
       debugPrint('⚠️ Sale primary failed: $e');
@@ -699,8 +860,12 @@ class SalesRepository {
     final db = await _readyDb();
     String partyName = '';
     try {
-      final partyRows = await db.query('parties',
-          where: 'id = ?', whereArgs: [partyId], limit: 1);
+      final partyRows = await db.query(
+        'parties',
+        where: 'id = ?',
+        whereArgs: [partyId],
+        limit: 1,
+      );
       if (partyRows.isNotEmpty) {
         partyName = (partyRows.first['name'] as String? ?? '');
       }
@@ -722,44 +887,81 @@ class SalesRepository {
   Future<void> insertSaleOrder(SaleOrderModel order) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
-    await db.insert('sales_orders', _withBiz(order.toDb(), bizId),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'sales_orders',
+      _withBiz(order.toDb(), bizId),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
     await _updateInventoryForSale(order.items);
+
+    final hasGst = order.items.any(
+      (item) =>
+          (double.tryParse(
+                '${item['taxRate'] ?? item['taxRatePercent'] ?? 0}',
+              ) ??
+              0) >
+          0,
+    );
+    await AnalyticsService.logInvoiceCreated(
+      platform: AnalyticsService.platform,
+      value: order.totalAmount,
+      hasGst: hasGst,
+    );
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = order.toApiJson();
     try {
-      ApiService.createSaleOrder(apiPayload).then((res) async {
-        if (res['success'] == true) {
-          debugPrint('✅ Sales invoice #${order.invoiceNo} synced to cloud backend.');
-        } else {
-          final sync = await SyncService.getInstance();
-          await sync.queueMutation(collection: 'salesOrders', data: apiPayload);
-        }
-      }).catchError((e) async {
-        final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'salesOrders', data: apiPayload);
-      });
+      ApiService.createSaleOrder(apiPayload)
+          .then((res) async {
+            if (res['success'] == true) {
+              debugPrint(
+                '✅ Sales invoice #${order.invoiceNo} synced to cloud backend.',
+              );
+            } else {
+              final sync = await SyncService.getInstance();
+              await sync.queueMutation(
+                collection: 'salesOrders',
+                data: apiPayload,
+              );
+            }
+          })
+          .catchError((e) async {
+            final sync = await SyncService.getInstance();
+            await sync.queueMutation(
+              collection: 'salesOrders',
+              data: apiPayload,
+            );
+          });
     } catch (_) {
-      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'salesOrders', data: apiPayload));
+      SyncService.getInstance().then(
+        (sync) =>
+            sync.queueMutation(collection: 'salesOrders', data: apiPayload),
+      );
     }
   }
 
   /// Phase 3: Sync Sale Orders from Cloud Backend into SQLite
-  Future<List<SaleOrderModel>> syncSaleOrdersFromCloud([String? businessId]) async {
+  Future<List<SaleOrderModel>> syncSaleOrdersFromCloud([
+    String? businessId,
+  ]) async {
     try {
       final res = await ApiService.fetchSaleOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
-        final pendingDeleted = await _getPendingDeletes('pending_deleted_sales');
+        final pendingDeleted = await _getPendingDeletes(
+          'pending_deleted_sales',
+        );
         final cloudOrders = (res['orders'] as List)
             .map((o) => SaleOrderModel.fromApi(o as Map<String, dynamic>))
             .where((o) => !pendingDeleted.contains(o.id))
             .toList();
         final bizId = await _activeBusinessId(businessId);
         for (final o in cloudOrders) {
-          await db.insert('sales_orders', _withBiz(o.toDb(), bizId),
-              conflictAlgorithm: ConflictAlgorithm.replace);
+          await db.insert(
+            'sales_orders',
+            _withBiz(o.toDb(), bizId),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
         }
         return getSaleOrders();
       }
@@ -772,16 +974,23 @@ class SalesRepository {
   Future<void> updateSaleOrder(SaleOrderModel order) async {
     final db = await _readyDb();
 
-    final oldMaps = await db.query('sales_orders',
-        where: 'id = ?', whereArgs: [order.id]);
+    final oldMaps = await db.query(
+      'sales_orders',
+      where: 'id = ?',
+      whereArgs: [order.id],
+    );
     if (oldMaps.isNotEmpty) {
       final oldOrder = SaleOrderModel.fromDb(oldMaps.first);
       await _reverseInventoryForSale(oldOrder.items);
     }
 
     final bizId = await _activeBusinessId();
-    await db.update('sales_orders', _withBiz(order.toDb(), bizId),
-        where: 'id = ?', whereArgs: [order.id]);
+    await db.update(
+      'sales_orders',
+      _withBiz(order.toDb(), bizId),
+      where: 'id = ?',
+      whereArgs: [order.id],
+    );
 
     await _updateInventoryForSale(order.items);
 
@@ -793,7 +1002,9 @@ class SalesRepository {
         res = await ApiService.createSaleOrder(apiPayload);
       }
       if (res['success'] == true) {
-        debugPrint('✅ Sales invoice #${order.invoiceNo} updated on cloud backend.');
+        debugPrint(
+          '✅ Sales invoice #${order.invoiceNo} updated on cloud backend.',
+        );
       } else {
         debugPrint('⚠️ Failed to sync updated sale order: ${res['message']}');
       }
@@ -805,8 +1016,11 @@ class SalesRepository {
   Future<void> deleteSaleOrder(String id) async {
     await _addPendingDelete('pending_deleted_sales', id);
     final db = await _readyDb();
-    final oldMaps = await db.query('sales_orders',
-        where: 'id = ?', whereArgs: [id]);
+    final oldMaps = await db.query(
+      'sales_orders',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     if (oldMaps.isNotEmpty) {
       final oldOrder = SaleOrderModel.fromDb(oldMaps.first);
       await _reverseInventoryForSale(oldOrder.items);
@@ -818,11 +1032,17 @@ class SalesRepository {
         await _removePendingDelete('pending_deleted_sales', id);
       } else {
         final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'salesOrders', data: {'id': id, 'isDeleted': 1});
+        await sync.queueMutation(
+          collection: 'salesOrders',
+          data: {'id': id, 'isDeleted': 1},
+        );
       }
     } catch (_) {
       final sync = await SyncService.getInstance();
-      await sync.queueMutation(collection: 'salesOrders', data: {'id': id, 'isDeleted': 1});
+      await sync.queueMutation(
+        collection: 'salesOrders',
+        data: {'id': id, 'isDeleted': 1},
+      );
     }
   }
 
@@ -842,7 +1062,8 @@ class SalesRepository {
   }
 
   Future<void> _reverseInventoryForSale(
-      List<Map<String, dynamic>> items) async {
+    List<Map<String, dynamic>> items,
+  ) async {
     if (items.isEmpty) return;
     final allItems = await getItems();
     for (final soldItem in items) {
@@ -858,27 +1079,40 @@ class SalesRepository {
   }
 
   // ============ PAYMENTS ============
-  Future<List<PaymentModel>> getPaymentsForParty(String partyId, [String? partyName]) async {
+  Future<List<PaymentModel>> getPaymentsForParty(
+    String partyId, [
+    String? partyName,
+  ]) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
     final nameKey = (partyName ?? '').trim().toLowerCase();
     if (nameKey.isNotEmpty) {
       final maps = await db.query(
         'payments',
-        where: 'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?))',
+        where:
+            'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?))',
         whereArgs: [bizId, partyId, nameKey],
         orderBy: 'createdAt DESC',
       );
       return maps.map((map) => PaymentModel.fromDb(map)).toList();
     }
-    final maps = await db.query('payments',
-        where: 'businessId = ? AND partyId = ?', whereArgs: [bizId, partyId], orderBy: 'createdAt DESC');
+    final maps = await db.query(
+      'payments',
+      where: 'businessId = ? AND partyId = ?',
+      whereArgs: [bizId, partyId],
+      orderBy: 'createdAt DESC',
+    );
     return maps.map((map) => PaymentModel.fromDb(map)).toList();
   }
 
   Future<PaymentModel?> getPaymentById(String id) async {
     final db = await _readyDb();
-    final maps = await db.query('payments', where: 'id = ?', whereArgs: [id], limit: 1);
+    final maps = await db.query(
+      'payments',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
     if (maps.isNotEmpty) {
       return PaymentModel.fromDb(maps.first);
     }
@@ -899,43 +1133,73 @@ class SalesRepository {
   Future<void> insertPayment(PaymentModel payment) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
-    await db.insert('payments', _withBiz(payment.toDb(), bizId),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'payments',
+      _withBiz(payment.toDb(), bizId),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    final normalizedMode = payment.paymentType.toLowerCase();
+    final mode = <String>{'cash', 'upi', 'bank'}.contains(normalizedMode)
+        ? normalizedMode
+        : 'other';
+    await AnalyticsService.logPaymentRecorded(
+      platform: AnalyticsService.platform,
+      direction: payment.isPaymentOut ? 'out' : 'in',
+      mode: mode,
+    );
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = payment.toApiJson();
     try {
-      ApiService.createPayment(apiPayload).then((res) async {
-        if (res['success'] == true) {
-          debugPrint('✅ Payment receipt #${payment.receiptNo} synced to cloud backend.');
-        } else {
-          final sync = await SyncService.getInstance();
-          await sync.queueMutation(collection: 'payments', data: apiPayload);
-        }
-      }).catchError((e) async {
-        final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'payments', data: apiPayload);
-      });
+      ApiService.createPayment(apiPayload)
+          .then((res) async {
+            if (res['success'] == true) {
+              debugPrint(
+                '✅ Payment receipt #${payment.receiptNo} synced to cloud backend.',
+              );
+            } else {
+              final sync = await SyncService.getInstance();
+              await sync.queueMutation(
+                collection: 'payments',
+                data: apiPayload,
+              );
+            }
+          })
+          .catchError((e) async {
+            final sync = await SyncService.getInstance();
+            await sync.queueMutation(collection: 'payments', data: apiPayload);
+          });
     } catch (_) {
-      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'payments', data: apiPayload));
+      SyncService.getInstance().then(
+        (sync) => sync.queueMutation(collection: 'payments', data: apiPayload),
+      );
     }
   }
 
   /// Phase 3: Sync Payments from Cloud Backend into SQLite
-  Future<List<PaymentModel>> syncPaymentsFromCloud([String? businessId, String? partyId]) async {
+  Future<List<PaymentModel>> syncPaymentsFromCloud([
+    String? businessId,
+    String? partyId,
+  ]) async {
     try {
       final res = await ApiService.fetchPayments(businessId, partyId);
       if (res['success'] == true && res['payments'] is List) {
         final db = await _readyDb();
-        final pendingDeleted = await _getPendingDeletes('pending_deleted_payments');
+        final pendingDeleted = await _getPendingDeletes(
+          'pending_deleted_payments',
+        );
         final cloudPayments = (res['payments'] as List)
             .map((p) => PaymentModel.fromApi(p as Map<String, dynamic>))
             .where((p) => !pendingDeleted.contains(p.id))
             .toList();
         final bizId = await _activeBusinessId(businessId);
         for (final p in cloudPayments) {
-          await db.insert('payments', _withBiz(p.toDb(), bizId),
-              conflictAlgorithm: ConflictAlgorithm.replace);
+          await db.insert(
+            'payments',
+            _withBiz(p.toDb(), bizId),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
         }
         return cloudPayments;
       }
@@ -955,11 +1219,17 @@ class SalesRepository {
         await _removePendingDelete('pending_deleted_payments', id);
       } else {
         final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'payments', data: {'id': id, 'isDeleted': 1});
+        await sync.queueMutation(
+          collection: 'payments',
+          data: {'id': id, 'isDeleted': 1},
+        );
       }
     } catch (_) {
       final sync = await SyncService.getInstance();
-      await sync.queueMutation(collection: 'payments', data: {'id': id, 'isDeleted': 1});
+      await sync.queueMutation(
+        collection: 'payments',
+        data: {'id': id, 'isDeleted': 1},
+      );
     }
   }
 
@@ -970,8 +1240,12 @@ class SalesRepository {
     String balanceType = 'toReceive';
 
     try {
-      final rows = await db.query('parties',
-          where: 'id = ?', whereArgs: [partyId], limit: 1);
+      final rows = await db.query(
+        'parties',
+        where: 'id = ?',
+        whereArgs: [partyId],
+        limit: 1,
+      );
       if (rows.isNotEmpty) {
         final r = rows.first;
         partyName = (r['name'] as String? ?? '');
@@ -986,7 +1260,8 @@ class SalesRepository {
     double netReceivable = 0;
 
     // 1. Opening Balance
-    if (balanceType.toLowerCase() == 'tocharge' || balanceType.toLowerCase() == 'toreceive') {
+    if (balanceType.toLowerCase() == 'tocharge' ||
+        balanceType.toLowerCase() == 'toreceive') {
       netReceivable += openingBalance;
     } else if (balanceType.toLowerCase() == 'topay') {
       netReceivable -= openingBalance;
@@ -1041,7 +1316,9 @@ class SalesRepository {
 
   // ✅ Purchase: partyId match, ya partyName match (case-insensitive, trimmed)
   Future<List<PurchaseOrderModel>> getPurchaseOrdersForParty(
-      String partyId, String partyName) async {
+    String partyId,
+    String partyName,
+  ) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
     final nameKey = partyName.trim().toLowerCase();
@@ -1051,7 +1328,7 @@ class SalesRepository {
       maps = await db.query(
         'purchase_orders',
         where:
-        'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?))',
+            'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?))',
         whereArgs: [bizId, partyId, nameKey],
         orderBy: 'createdAt DESC',
       );
@@ -1071,7 +1348,8 @@ class SalesRepository {
     final seen = <String>{};
     final deduplicated = <PurchaseOrderModel>[];
     for (final po in rawList) {
-      final key = '${po.partyName.trim().toLowerCase()}_${po.totalAmount.toStringAsFixed(2)}_${po.date.trim()}';
+      final key =
+          '${po.partyName.trim().toLowerCase()}_${po.totalAmount.toStringAsFixed(2)}_${po.date.trim()}';
       if (!seen.contains(key)) {
         seen.add(key);
         deduplicated.add(po);
@@ -1085,13 +1363,16 @@ class SalesRepository {
     try {
       final db = await _readyDb();
       final rows = await db.rawQuery(
-          'SELECT invoiceNo, partyId, customerName FROM sales_orders ORDER BY createdAt DESC LIMIT 20');
+        'SELECT invoiceNo, partyId, customerName FROM sales_orders ORDER BY createdAt DESC LIMIT 20',
+      );
       debugPrint('=== ALL SALES (max 20) ===');
       if (rows.isEmpty) {
         debugPrint('  (sales_orders EMPTY)');
       } else {
         for (final r in rows) {
-          debugPrint('  inv#${r['invoiceNo']} | partyId="${r['partyId']}" | name="${r['customerName']}"');
+          debugPrint(
+            '  inv#${r['invoiceNo']} | partyId="${r['partyId']}" | name="${r['customerName']}"',
+          );
         }
       }
       debugPrint('=== END SALES ===');
@@ -1104,13 +1385,16 @@ class SalesRepository {
     try {
       final db = await _readyDb();
       final rows = await db.rawQuery(
-          'SELECT orderNo, partyName, partyId FROM purchase_orders ORDER BY createdAt DESC LIMIT 20');
+        'SELECT orderNo, partyName, partyId FROM purchase_orders ORDER BY createdAt DESC LIMIT 20',
+      );
       debugPrint('=== ALL PURCHASES (max 20) ===');
       if (rows.isEmpty) {
         debugPrint('  (purchase_orders EMPTY)');
       } else {
         for (final r in rows) {
-          debugPrint('  order#${r['orderNo']} | partyName="${r['partyName']}" | partyId="${r['partyId']}"');
+          debugPrint(
+            '  order#${r['orderNo']} | partyName="${r['partyName']}" | partyId="${r['partyId']}"',
+          );
         }
       }
       debugPrint('=== END PURCHASES ===');
@@ -1122,36 +1406,60 @@ class SalesRepository {
   Future<void> insertPurchaseOrder(PurchaseOrderModel order) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
-    await db.insert('purchase_orders', _withBiz(order.toDb(), bizId),
-        conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+      'purchase_orders',
+      _withBiz(order.toDb(), bizId),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
     await _updateInventoryForPurchase(order.items);
+    await AnalyticsService.logPurchaseCreated(
+      platform: AnalyticsService.platform,
+      value: order.totalAmount,
+    );
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = order.toApiJson();
     try {
-      ApiService.createPurchaseOrder(apiPayload).then((res) async {
-        if (res['success'] == true) {
-          debugPrint('✅ Purchase order #${order.orderNo} synced to cloud backend.');
-        } else {
-          final sync = await SyncService.getInstance();
-          await sync.queueMutation(collection: 'purchaseOrders', data: apiPayload);
-        }
-      }).catchError((e) async {
-        final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'purchaseOrders', data: apiPayload);
-      });
+      ApiService.createPurchaseOrder(apiPayload)
+          .then((res) async {
+            if (res['success'] == true) {
+              debugPrint(
+                '✅ Purchase order #${order.orderNo} synced to cloud backend.',
+              );
+            } else {
+              final sync = await SyncService.getInstance();
+              await sync.queueMutation(
+                collection: 'purchaseOrders',
+                data: apiPayload,
+              );
+            }
+          })
+          .catchError((e) async {
+            final sync = await SyncService.getInstance();
+            await sync.queueMutation(
+              collection: 'purchaseOrders',
+              data: apiPayload,
+            );
+          });
     } catch (_) {
-      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'purchaseOrders', data: apiPayload));
+      SyncService.getInstance().then(
+        (sync) =>
+            sync.queueMutation(collection: 'purchaseOrders', data: apiPayload),
+      );
     }
   }
 
   /// Phase 3: Sync Purchase Orders from Cloud Backend into SQLite
-  Future<List<PurchaseOrderModel>> syncPurchaseOrdersFromCloud([String? businessId]) async {
+  Future<List<PurchaseOrderModel>> syncPurchaseOrdersFromCloud([
+    String? businessId,
+  ]) async {
     try {
       final res = await ApiService.fetchPurchaseOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
-        final pendingDeleted = await _getPendingDeletes('pending_deleted_purchases');
+        final pendingDeleted = await _getPendingDeletes(
+          'pending_deleted_purchases',
+        );
         final cloudOrders = (res['orders'] as List)
             .map((o) => PurchaseOrderModel.fromApi(o as Map<String, dynamic>))
             .where((o) => !pendingDeleted.contains(o.id))
@@ -1160,13 +1468,29 @@ class SalesRepository {
         for (final o in cloudOrders) {
           final existing = await db.rawQuery(
             'SELECT id FROM purchase_orders WHERE businessId = ? AND (id = ? OR orderNo = ? OR (TRIM(LOWER(partyName)) = ? AND totalAmount = ? AND date = ?)) LIMIT 1',
-            [bizId, o.id, o.orderNo, o.partyName.trim().toLowerCase(), o.totalAmount, o.date],
+            [
+              bizId,
+              o.id,
+              o.orderNo,
+              o.partyName.trim().toLowerCase(),
+              o.totalAmount,
+              o.date,
+            ],
           );
           if (existing.isNotEmpty) {
             final oldId = existing.first['id'] as String;
-            await db.update('purchase_orders', _withBiz(o.toDb(), bizId), where: 'id = ?', whereArgs: [oldId]);
+            await db.update(
+              'purchase_orders',
+              _withBiz(o.toDb(), bizId),
+              where: 'id = ?',
+              whereArgs: [oldId],
+            );
           } else {
-            await db.insert('purchase_orders', _withBiz(o.toDb(), bizId), conflictAlgorithm: ConflictAlgorithm.replace);
+            await db.insert(
+              'purchase_orders',
+              _withBiz(o.toDb(), bizId),
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
           }
         }
         return getPurchaseOrders();
@@ -1180,16 +1504,23 @@ class SalesRepository {
   Future<void> updatePurchaseOrder(PurchaseOrderModel order) async {
     final db = await _readyDb();
 
-    final oldMaps = await db.query('purchase_orders',
-        where: 'id = ?', whereArgs: [order.id]);
+    final oldMaps = await db.query(
+      'purchase_orders',
+      where: 'id = ?',
+      whereArgs: [order.id],
+    );
     if (oldMaps.isNotEmpty) {
       final oldOrder = PurchaseOrderModel.fromDb(oldMaps.first);
       await _reverseInventoryForPurchase(oldOrder.items);
     }
 
     final bizId = await _activeBusinessId();
-    await db.update('purchase_orders', _withBiz(order.toDb(), bizId),
-        where: 'id = ?', whereArgs: [order.id]);
+    await db.update(
+      'purchase_orders',
+      _withBiz(order.toDb(), bizId),
+      where: 'id = ?',
+      whereArgs: [order.id],
+    );
 
     await _updateInventoryForPurchase(order.items);
 
@@ -1201,9 +1532,13 @@ class SalesRepository {
         res = await ApiService.createPurchaseOrder(apiPayload);
       }
       if (res['success'] == true) {
-        debugPrint('✅ Purchase order #${order.orderNo} updated on cloud backend.');
+        debugPrint(
+          '✅ Purchase order #${order.orderNo} updated on cloud backend.',
+        );
       } else {
-        debugPrint('⚠️ Failed to sync updated purchase order: ${res['message']}');
+        debugPrint(
+          '⚠️ Failed to sync updated purchase order: ${res['message']}',
+        );
       }
     } catch (e) {
       debugPrint('⚠️ Error syncing updated purchase order: $e');
@@ -1213,8 +1548,11 @@ class SalesRepository {
   Future<void> deletePurchaseOrder(String id) async {
     await _addPendingDelete('pending_deleted_purchases', id);
     final db = await _readyDb();
-    final oldMaps = await db.query('purchase_orders',
-        where: 'id = ?', whereArgs: [id]);
+    final oldMaps = await db.query(
+      'purchase_orders',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     if (oldMaps.isNotEmpty) {
       final oldOrder = PurchaseOrderModel.fromDb(oldMaps.first);
       await _reverseInventoryForPurchase(oldOrder.items);
@@ -1229,16 +1567,23 @@ class SalesRepository {
         await _removePendingDelete('pending_deleted_purchases', id);
       } else {
         final sync = await SyncService.getInstance();
-        await sync.queueMutation(collection: 'purchaseOrders', data: {'id': id, 'isDeleted': 1});
+        await sync.queueMutation(
+          collection: 'purchaseOrders',
+          data: {'id': id, 'isDeleted': 1},
+        );
       }
     } catch (_) {
       final sync = await SyncService.getInstance();
-      await sync.queueMutation(collection: 'purchaseOrders', data: {'id': id, 'isDeleted': 1});
+      await sync.queueMutation(
+        collection: 'purchaseOrders',
+        data: {'id': id, 'isDeleted': 1},
+      );
     }
   }
 
   Future<void> _updateInventoryForPurchase(
-      List<Map<String, dynamic>> items) async {
+    List<Map<String, dynamic>> items,
+  ) async {
     if (items.isEmpty) return;
     final allItems = await getItems();
     for (final purchasedItem in items) {
@@ -1254,7 +1599,8 @@ class SalesRepository {
   }
 
   Future<void> _reverseInventoryForPurchase(
-      List<Map<String, dynamic>> items) async {
+    List<Map<String, dynamic>> items,
+  ) async {
     if (items.isEmpty) return;
     final allItems = await getItems();
     for (final purchasedItem in items) {
@@ -1317,8 +1663,9 @@ class SalesRepository {
     final bizId = await _activeBusinessId();
     try {
       final result = await db.rawQuery(
-          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE businessId = ? AND paymentMode = "Credit"',
-          [bizId]);
+        'SELECT SUM(totalAmount) as total FROM sales_orders WHERE businessId = ? AND paymentMode = "Credit"',
+        [bizId],
+      );
       return (result.first['total'] as double?) ?? 0.0;
     } catch (e) {
       return 0.0;
@@ -1330,8 +1677,9 @@ class SalesRepository {
     final bizId = await _activeBusinessId();
     try {
       final result = await db.rawQuery(
-          'SELECT SUM(totalAmount) as total FROM purchase_orders WHERE businessId = ?',
-          [bizId]);
+        'SELECT SUM(totalAmount) as total FROM purchase_orders WHERE businessId = ?',
+        [bizId],
+      );
       return (result.first['total'] as double?) ?? 0.0;
     } catch (e) {
       return 0.0;
@@ -1361,8 +1709,9 @@ class SalesRepository {
     final bizId = await _activeBusinessId();
     try {
       final cashSales = await db.rawQuery(
-          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE businessId = ? AND paymentMode = "Cash"',
-          [bizId]);
+        'SELECT SUM(totalAmount) as total FROM sales_orders WHERE businessId = ? AND paymentMode = "Cash"',
+        [bizId],
+      );
       return (cashSales.first['total'] as double?) ?? 0.0;
     } catch (e) {
       return 0.0;
@@ -1374,11 +1723,13 @@ class SalesRepository {
     final bizId = await _activeBusinessId();
     try {
       final stockValue = await db.rawQuery(
-          'SELECT SUM(stock * purchasePrice) as total FROM items WHERE businessId = ?',
-          [bizId]);
+        'SELECT SUM(stock * purchasePrice) as total FROM items WHERE businessId = ?',
+        [bizId],
+      );
       final noOfItems = await db.rawQuery(
-          'SELECT COUNT(*) as count FROM items WHERE businessId = ?',
-          [bizId]);
+        'SELECT COUNT(*) as count FROM items WHERE businessId = ?',
+        [bizId],
+      );
       return {
         'stockValue': (stockValue.first['total'] as double?) ?? 0.0,
         'noOfItems': (noOfItems.first['count'] as int?) ?? 0,
@@ -1393,8 +1744,9 @@ class SalesRepository {
     final bizId = await _activeBusinessId();
     try {
       return await db.rawQuery(
-          'SELECT name, stock FROM items WHERE businessId = ? ORDER BY stock ASC LIMIT 5',
-          [bizId]);
+        'SELECT name, stock FROM items WHERE businessId = ? ORDER BY stock ASC LIMIT 5',
+        [bizId],
+      );
     } catch (e) {
       return [];
     }
@@ -1404,7 +1756,11 @@ class SalesRepository {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
     try {
-      final saleOrders = await db.query('sales_orders', where: 'businessId = ?', whereArgs: [bizId]);
+      final saleOrders = await db.query(
+        'sales_orders',
+        where: 'businessId = ?',
+        whereArgs: [bizId],
+      );
       final itemSales = <String, Map<String, double>>{};
       for (final order in saleOrders) {
         final items = jsonDecode(order['items'] as String? ?? '[]') as List;
@@ -1422,11 +1778,13 @@ class SalesRepository {
         ..sort((a, b) => b.value['quantity']!.compareTo(a.value['quantity']!));
       return sortedItems
           .take(5)
-          .map((entry) => {
-        'name': entry.key,
-        'quantity': entry.value['quantity'],
-        'revenue': entry.value['revenue'],
-      })
+          .map(
+            (entry) => {
+              'name': entry.key,
+              'quantity': entry.value['quantity'],
+              'revenue': entry.value['revenue'],
+            },
+          )
           .toList();
     } catch (e) {
       return [];
@@ -1438,8 +1796,9 @@ class SalesRepository {
     final bizId = await _activeBusinessId();
     try {
       final result = await db.rawQuery(
-          'SELECT COUNT(*) as count, SUM(totalAmount) as total_amount FROM purchase_orders WHERE businessId = ?',
-          [bizId]);
+        'SELECT COUNT(*) as count, SUM(totalAmount) as total_amount FROM purchase_orders WHERE businessId = ?',
+        [bizId],
+      );
       return {
         'count': (result.first['count'] as int?) ?? 0,
         'amount': (result.first['total_amount'] as double?) ?? 0.0,
@@ -1451,8 +1810,18 @@ class SalesRepository {
 
   String _getMonthName(int month) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return months[month - 1];
   }
@@ -1466,11 +1835,10 @@ class SalesRepository {
 
   Future<void> insertCategory(String name) async {
     final db = await _readyDb();
-    await db.insert(
-      'categories',
-      {'name': name, 'createdAt': DateTime.now().toIso8601String()},
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+    await db.insert('categories', {
+      'name': name,
+      'createdAt': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   Future<void> deleteCategory(String name) async {
@@ -1478,23 +1846,151 @@ class SalesRepository {
     await db.delete('categories', where: 'name = ?', whereArgs: [name]);
   }
 
+  /// The entry in [locations] that is the same location as [name], ignoring case
+  /// and outer spaces like the server does, or null if there is none.
+  static String? matchLocation(Iterable<String> locations, String name) {
+    final key = name.trim().toLowerCase();
+    for (final location in locations) {
+      if (location.trim().toLowerCase() == key) return location;
+    }
+    return null;
+  }
+
+  /// The saved locations. A name that only exists on an item is not listed, so a
+  /// deleted location does not come back because an old item still mentions it.
   Future<List<String>> getLocations() async {
     final db = await _readyDb();
-    final maps = await db.query('locations', orderBy: 'name ASC');
-    return maps.map((m) => m['name'] as String).toList();
+    final maps = await db.query('locations', orderBy: 'id ASC');
+    // Keyed by lowercase name; saved locations come first, so their spelling wins.
+    final byKey = <String, String>{};
+    for (final m in maps) {
+      final name = (m['name'] as String?)?.trim() ?? '';
+      if (name.isNotEmpty) byKey.putIfAbsent(name.toLowerCase(), () => name);
+    }
+    final list = byKey.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return list;
   }
 
-  Future<void> insertLocation(String name) async {
+  Future<List<String>> syncLocationsFromCloud([String? businessId]) async {
+    try {
+      final res = await ApiService.fetchLocations(businessId);
+      if (res['success'] == true && res['locations'] is List) {
+        final db = await _readyDb();
+        final now = DateTime.now().toIso8601String();
+        // The server is the source of truth: replace the local list with it,
+        // so locations deleted elsewhere (or old built-in samples) disappear.
+        await db.transaction((txn) async {
+          await txn.delete('locations');
+          for (final raw in res['locations'] as List) {
+            final name = (raw is Map ? raw['name'] : raw)?.toString().trim() ?? '';
+            if (name.isNotEmpty) {
+              await txn.insert(
+                'locations',
+                {'name': name, 'createdAt': now},
+                conflictAlgorithm: ConflictAlgorithm.ignore,
+              );
+            }
+          }
+          // Keep offline changes that the server has not received yet.
+          final pending = (await SyncService.getInstance()).getPendingMutations();
+          for (final m in (pending['locations'] as List?) ?? const []) {
+            await txn.delete('locations',
+                where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [m['name']]);
+            if (m['isDeleted'] != 1) {
+              await txn.insert('locations', {'name': m['name'], 'createdAt': now});
+            }
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error syncing locations from cloud: $e');
+    }
+    return getLocations();
+  }
+
+  /// Queued under its lowercase name, so only the latest change to a location is
+  /// kept. With [onlyIfQueued], it only replaces an older change still waiting,
+  /// which would otherwise undo this one at the next sync.
+  Future<void> _queueLocation(String name,
+      {required bool isDeleted, bool onlyIfQueued = false}) async {
+    final sync = await SyncService.getInstance();
+    final queued = (sync.getPendingMutations()['locations'] as List?) ?? [];
+    if (onlyIfQueued && !queued.any((m) => m['id'] == name.toLowerCase())) return;
+    await sync.queueMutation(collection: 'locations', data: {
+      'id': name.toLowerCase(),
+      'name': name,
+      'isDeleted': isDeleted ? 1 : 0,
+    });
+  }
+
+  /// Saves a location and returns the name to use: the existing spelling when
+  /// the location already exists ("noida" returns "Noida").
+  /// Offline, it is saved on the phone and queued like other records. If the
+  /// server refuses it, nothing is stored and [LocationSaveException] is thrown.
+  Future<String> insertLocation(String name) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) return '';
+    // The database limit. Queued, a longer name would make every sync fail.
+    if (cleanName.length > 100) {
+      throw const LocationSaveException('Use 100 characters or fewer.');
+    }
+    final res = await ApiService.createLocation(cleanName);
+    if (res['success'] == true) {
+      await _queueLocation(cleanName, isDeleted: false, onlyIfQueued: true);
+    } else {
+      // Already listed: it can still be selected, nothing needs saving.
+      final existing = matchLocation(await getLocations(), cleanName);
+      if (existing != null) return existing;
+      if (res['offline'] != true) {
+        throw LocationSaveException(
+            res['message']?.toString() ?? 'Failed to save location.');
+      }
+      await _queueLocation(cleanName, isDeleted: false);
+    }
+    final location = res['location'];
+    final serverName = location is Map ? location['name']?.toString().trim() ?? '' : '';
+    final savedName = serverName.isNotEmpty ? serverName : cleanName;
     final db = await _readyDb();
+    await db.delete('locations',
+        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [savedName]);
     await db.insert(
       'locations',
-      {'name': name, 'createdAt': DateTime.now().toIso8601String()},
+      {'name': savedName, 'createdAt': DateTime.now().toIso8601String()},
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+    return savedName;
   }
 
-  Future<void> deleteLocation(String name) async {
+  /// Deletes a location, or returns why it could not be deleted (null on success).
+  /// The server refuses while items still use the location. Offline, the items on
+  /// the phone are checked and the delete is queued like other records.
+  Future<String?> deleteLocation(String name) async {
+    final cleanName = name.trim();
+    final sync = await SyncService.getInstance();
+
+    // Items moved offline must reach the server before it checks the location.
+    if ((sync.getPendingMutations()['items'] as List?)?.isNotEmpty == true) {
+      await sync.performFullSync();
+    }
+
+    final res = await ApiService.deleteLocation(cleanName);
+    if (res['success'] == true) {
+      await _queueLocation(cleanName, isDeleted: true, onlyIfQueued: true);
+    } else if (res['offline'] == true) {
+      final inUse = (await getItems())
+          .where((i) => matchLocation([cleanName], i.location) != null)
+          .length;
+      if (inUse > 0) {
+        return '"$cleanName" is assigned to $inUse item${inUse == 1 ? '' : 's'}. '
+            'Move them to another location before deleting it.';
+      }
+      await _queueLocation(cleanName, isDeleted: true);
+    } else {
+      return res['message']?.toString() ?? 'Failed to delete location.';
+    }
     final db = await _readyDb();
-    await db.delete('locations', where: 'name = ?', whereArgs: [name]);
+    await db.delete('locations',
+        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [cleanName]);
+    return null;
   }
 }
