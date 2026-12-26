@@ -1722,31 +1722,31 @@ class _BusinessProfileScreenState
           onChanged: (val) => setState(() => _showBusinessTypeOnCard = val),
         ),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _buildDropdownField(
-                label: 'Business Category',
-                value: _selectedCategory,
-                items: _categories,
-                icon: Icons.category_outlined,
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedCategory = val);
-                },
+        LayoutBuilder(
+          builder: (context, constraints) => _buildDropdownField(
+            label: 'Business Category',
+            value: _selectedCategory,
+            items: _categories,
+            menuWidth: constraints.maxWidth,
+            icon: Icons.category_outlined,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline, size: 22),
+                color: JoynColors.primary,
+                tooltip: 'Add Category',
+                onPressed: _showAddCategoryDialog,
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: JoynColors.primary, size: 26),
-              tooltip: 'Add Category',
-              onPressed: _showAddCategoryDialog,
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 24),
-              tooltip: 'Delete Selected Category',
-              onPressed: _deleteSelectedCategory,
-            ),
-          ],
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 22),
+                color: Colors.red,
+                tooltip: 'Delete Selected Category',
+                onPressed: _deleteSelectedCategory,
+              ),
+            ],
+            onChanged: (val) {
+              if (val != null) setState(() => _selectedCategory = val);
+            },
+          ),
         ),
         const SizedBox(height: 8),
         _buildShowOnCardToggle(
@@ -2456,18 +2456,26 @@ class _BusinessProfileScreenState
     required List<String> items,
     required ValueChanged<String?> onChanged,
     IconData? icon,
+    double? menuWidth,
+    List<Widget> actions = const [],
   }) {
+    final fieldLabel = Text(
+      label,
+      style: JoynTypography.bodyMedium.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: JoynColors.secondaryText,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: JoynTypography.bodyMedium.copyWith(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: JoynColors.secondaryText,
+        if (actions.isEmpty)
+          fieldLabel
+        else
+          Row(
+            children: [Expanded(child: fieldLabel), ...actions],
           ),
-        ),
         const SizedBox(height: 6),
         Container(
           height: 54,
@@ -2494,8 +2502,28 @@ class _BusinessProfileScreenState
               Expanded(
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: items.contains(value) ? value : items.first,
+                    value: items.contains(value)
+                        ? value
+                        : (items.isEmpty ? null : items.first),
                     isExpanded: true,
+                    menuWidth: menuWidth,
+                    menuMaxHeight: menuWidth == null ? null : 360,
+                    itemHeight: menuWidth == null ? kMinInteractiveDimension : null,
+                    selectedItemBuilder: menuWidth == null
+                        ? null
+                        : (context) => items.map((item) {
+                            return Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Tooltip(
+                                message: item,
+                                child: Text(
+                                  item,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            );
+                          }).toList(),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded, color: JoynColors.primary, size: 20),
                     style: JoynTypography.bodyLarge.copyWith(fontSize: 15, color: JoynColors.primary, fontWeight: FontWeight.w600),
                     borderRadius: BorderRadius.circular(16),
@@ -2504,7 +2532,15 @@ class _BusinessProfileScreenState
                       onChanged(val);
                     },
                     items: items.map((String item) {
-                      return DropdownMenuItem<String>(value: item, child: Text(item));
+                      return DropdownMenuItem<String>(
+                        value: item,
+                        child: menuWidth == null
+                            ? Text(item)
+                            : Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: Text(item),
+                              ),
+                      );
                     }).toList(),
                   ),
                 ),
