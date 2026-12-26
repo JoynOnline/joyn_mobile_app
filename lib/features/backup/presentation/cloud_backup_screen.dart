@@ -97,7 +97,8 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
             (pushed['salesOrders'] ?? 0) +
             (pushed['purchaseOrders'] ?? 0) +
             (pushed['payments'] ?? 0) +
-            (pushed['expenses'] ?? 0);
+            (pushed['expenses'] ?? 0) +
+            (pushed['locations'] ?? 0);
 
         _showSnack(
           totalPushed > 0

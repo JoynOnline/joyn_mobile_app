@@ -7,6 +7,15 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/sync_service.dart';
 import 'package:joyn/features/orders/models/sales_models.dart';
 
+/// A location could not be saved; [message] says why.
+class LocationSaveException implements Exception {
+  final String message;
+  const LocationSaveException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class SalesRepository {
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
@@ -164,16 +173,7 @@ class SalesRepository {
       )
     ''');
 
-    final locCount = Sqflite.firstIntValue(
-        await db.rawQuery('SELECT COUNT(*) FROM locations')) ?? 0;
-    if (locCount == 0) {
-      final now = DateTime.now().toIso8601String();
-      final defaults = ['Select Location', 'Rack A1', 'Rack A2', 'Warehouse 1', 'Store Front'];
-      for (final l in defaults) {
-        await db.insert('locations', {'name': l, 'createdAt': now},
-            conflictAlgorithm: ConflictAlgorithm.ignore);
-      }
-    }
+    // No default locations: the list comes from the server, like on the web.
 
     _migrated = true;
     return db;
@@ -1478,23 +1478,151 @@ class SalesRepository {
     await db.delete('categories', where: 'name = ?', whereArgs: [name]);
   }
 
+  /// The entry in [locations] that is the same location as [name], ignoring case
+  /// and outer spaces like the server does, or null if there is none.
+  static String? matchLocation(Iterable<String> locations, String name) {
+    final key = name.trim().toLowerCase();
+    for (final location in locations) {
+      if (location.trim().toLowerCase() == key) return location;
+    }
+    return null;
+  }
+
+  /// The saved locations. A name that only exists on an item is not listed, so a
+  /// deleted location does not come back because an old item still mentions it.
   Future<List<String>> getLocations() async {
     final db = await _readyDb();
-    final maps = await db.query('locations', orderBy: 'name ASC');
-    return maps.map((m) => m['name'] as String).toList();
+    final maps = await db.query('locations', orderBy: 'id ASC');
+    // Keyed by lowercase name; saved locations come first, so their spelling wins.
+    final byKey = <String, String>{};
+    for (final m in maps) {
+      final name = (m['name'] as String?)?.trim() ?? '';
+      if (name.isNotEmpty) byKey.putIfAbsent(name.toLowerCase(), () => name);
+    }
+    final list = byKey.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return list;
   }
 
-  Future<void> insertLocation(String name) async {
+  Future<List<String>> syncLocationsFromCloud([String? businessId]) async {
+    try {
+      final res = await ApiService.fetchLocations(businessId);
+      if (res['success'] == true && res['locations'] is List) {
+        final db = await _readyDb();
+        final now = DateTime.now().toIso8601String();
+        // The server is the source of truth: replace the local list with it,
+        // so locations deleted elsewhere (or old built-in samples) disappear.
+        await db.transaction((txn) async {
+          await txn.delete('locations');
+          for (final raw in res['locations'] as List) {
+            final name = (raw is Map ? raw['name'] : raw)?.toString().trim() ?? '';
+            if (name.isNotEmpty) {
+              await txn.insert(
+                'locations',
+                {'name': name, 'createdAt': now},
+                conflictAlgorithm: ConflictAlgorithm.ignore,
+              );
+            }
+          }
+          // Keep offline changes that the server has not received yet.
+          final pending = (await SyncService.getInstance()).getPendingMutations();
+          for (final m in (pending['locations'] as List?) ?? const []) {
+            await txn.delete('locations',
+                where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [m['name']]);
+            if (m['isDeleted'] != 1) {
+              await txn.insert('locations', {'name': m['name'], 'createdAt': now});
+            }
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error syncing locations from cloud: $e');
+    }
+    return getLocations();
+  }
+
+  /// Queued under its lowercase name, so only the latest change to a location is
+  /// kept. With [onlyIfQueued], it only replaces an older change still waiting,
+  /// which would otherwise undo this one at the next sync.
+  Future<void> _queueLocation(String name,
+      {required bool isDeleted, bool onlyIfQueued = false}) async {
+    final sync = await SyncService.getInstance();
+    final queued = (sync.getPendingMutations()['locations'] as List?) ?? [];
+    if (onlyIfQueued && !queued.any((m) => m['id'] == name.toLowerCase())) return;
+    await sync.queueMutation(collection: 'locations', data: {
+      'id': name.toLowerCase(),
+      'name': name,
+      'isDeleted': isDeleted ? 1 : 0,
+    });
+  }
+
+  /// Saves a location and returns the name to use: the existing spelling when
+  /// the location already exists ("noida" returns "Noida").
+  /// Offline, it is saved on the phone and queued like other records. If the
+  /// server refuses it, nothing is stored and [LocationSaveException] is thrown.
+  Future<String> insertLocation(String name) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) return '';
+    // The database limit. Queued, a longer name would make every sync fail.
+    if (cleanName.length > 100) {
+      throw const LocationSaveException('Use 100 characters or fewer.');
+    }
+    final res = await ApiService.createLocation(cleanName);
+    if (res['success'] == true) {
+      await _queueLocation(cleanName, isDeleted: false, onlyIfQueued: true);
+    } else {
+      // Already listed: it can still be selected, nothing needs saving.
+      final existing = matchLocation(await getLocations(), cleanName);
+      if (existing != null) return existing;
+      if (res['offline'] != true) {
+        throw LocationSaveException(
+            res['message']?.toString() ?? 'Failed to save location.');
+      }
+      await _queueLocation(cleanName, isDeleted: false);
+    }
+    final location = res['location'];
+    final serverName = location is Map ? location['name']?.toString().trim() ?? '' : '';
+    final savedName = serverName.isNotEmpty ? serverName : cleanName;
     final db = await _readyDb();
+    await db.delete('locations',
+        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [savedName]);
     await db.insert(
       'locations',
-      {'name': name, 'createdAt': DateTime.now().toIso8601String()},
+      {'name': savedName, 'createdAt': DateTime.now().toIso8601String()},
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
+    return savedName;
   }
 
-  Future<void> deleteLocation(String name) async {
+  /// Deletes a location, or returns why it could not be deleted (null on success).
+  /// The server refuses while items still use the location. Offline, the items on
+  /// the phone are checked and the delete is queued like other records.
+  Future<String?> deleteLocation(String name) async {
+    final cleanName = name.trim();
+    final sync = await SyncService.getInstance();
+
+    // Items moved offline must reach the server before it checks the location.
+    if ((sync.getPendingMutations()['items'] as List?)?.isNotEmpty == true) {
+      await sync.performFullSync();
+    }
+
+    final res = await ApiService.deleteLocation(cleanName);
+    if (res['success'] == true) {
+      await _queueLocation(cleanName, isDeleted: true, onlyIfQueued: true);
+    } else if (res['offline'] == true) {
+      final inUse = (await getItems())
+          .where((i) => matchLocation([cleanName], i.location) != null)
+          .length;
+      if (inUse > 0) {
+        return '"$cleanName" is assigned to $inUse item${inUse == 1 ? '' : 's'}. '
+            'Move them to another location before deleting it.';
+      }
+      await _queueLocation(cleanName, isDeleted: true);
+    } else {
+      return res['message']?.toString() ?? 'Failed to delete location.';
+    }
     final db = await _readyDb();
-    await db.delete('locations', where: 'name = ?', whereArgs: [name]);
+    await db.delete('locations',
+        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [cleanName]);
+    return null;
   }
 }
