@@ -945,6 +945,8 @@ class SalesRepository {
     String? businessId,
   ]) async {
     try {
+      final sync = await SyncService.getInstance();
+      final pendingEditsAtFetch = sync.pendingSaleEditIds;
       final res = await ApiService.fetchSaleOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
@@ -957,6 +959,10 @@ class SalesRepository {
             .toList();
         final bizId = await _activeBusinessId(businessId);
         for (final o in cloudOrders) {
+          if (pendingEditsAtFetch.contains(o.id) ||
+              sync.pendingSaleEditIds.contains(o.id)) {
+            continue;
+          }
           await db.insert(
             'sales_orders',
             _withBiz(o.toDb(), bizId),
@@ -994,27 +1000,14 @@ class SalesRepository {
 
     await _updateInventoryForSale(order.items);
 
-    // Cloud Sync to Backend API
-    final apiPayload = order.toApiJson();
-    try {
-      var res = await ApiService.updateSaleOrder(order.id, apiPayload);
-      if (res['notFound'] == true) {
-        res = await ApiService.createSaleOrder(apiPayload);
-      }
-      if (res['success'] == true) {
-        debugPrint(
-          '✅ Sales invoice #${order.invoiceNo} updated on cloud backend.',
-        );
-      } else {
-        debugPrint('⚠️ Failed to sync updated sale order: ${res['message']}');
-      }
-    } catch (e) {
-      debugPrint('⚠️ Error syncing updated sale order: $e');
-    }
+    final sync = await SyncService.getInstance();
+    await sync.queueSaleEdit(order.toApiJson(bizId));
+    await sync.pushSaleEdit(order.id);
   }
 
   Future<void> deleteSaleOrder(String id) async {
     await _addPendingDelete('pending_deleted_sales', id);
+    await (await SyncService.getInstance()).discardSaleEdit(id);
     final db = await _readyDb();
     final oldMaps = await db.query(
       'sales_orders',
