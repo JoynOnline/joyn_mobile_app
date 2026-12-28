@@ -70,11 +70,18 @@ class CompanySelectionScreen extends ConsumerStatefulWidget {
 
 class _CompanySelectionScreenState
     extends ConsumerState<CompanySelectionScreen> {
+  String? _loadingMessage = 'Loading businesses…';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await ref.read(authProvider.notifier).fetchUserBusinessesApi();
+      if (!mounted) return;
+      try {
+        await ref.read(authProvider.notifier).fetchUserBusinessesApi();
+      } finally {
+        if (mounted) setState(() => _loadingMessage = null);
+      }
     });
   }
 
@@ -84,6 +91,7 @@ class _CompanySelectionScreenState
     String companyName, [
     UserBusinessModel? business,
   ]) async {
+    if (_loadingMessage != null) return;
     HapticFeedback.selectionClick();
     if (business != null &&
         !business.isOwner &&
@@ -91,9 +99,29 @@ class _CompanySelectionScreenState
       _showInvitationResponseDialog(context, ref, business);
       return;
     }
-    await ref.read(authProvider.notifier).selectCompany(companyName, business);
-    if (context.mounted) {
-      context.go('/dashboard');
+    await _selectCompany(companyName, business);
+  }
+
+  Future<void> _selectCompany(
+    String companyName,
+    UserBusinessModel? business, {
+    bool refreshBusinesses = false,
+  }) async {
+    if (!mounted || _loadingMessage != null) return;
+    setState(() => _loadingMessage = 'Opening business…');
+    try {
+      final auth = ref.read(authProvider.notifier);
+      if (refreshBusinesses) await auth.fetchUserBusinessesApi();
+      if (!mounted) return;
+      await auth.selectCompany(companyName, business);
+      if (mounted) context.go('/dashboard');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open business. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _loadingMessage = null);
     }
   }
 
@@ -104,12 +132,7 @@ class _CompanySelectionScreenState
   ) async {
     final teamMemberId = business.teamMemberId;
     if (teamMemberId == null || teamMemberId.isEmpty) {
-      await ref
-          .read(authProvider.notifier)
-          .selectCompany(business.businessName, business);
-      if (context.mounted) {
-        context.go('/dashboard');
-      }
+      await _selectCompany(business.businessName, business);
       return;
     }
 
@@ -184,15 +207,11 @@ class _CompanySelectionScreenState
                       );
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (res['success'] == true) {
-                        await ref
-                            .read(authProvider.notifier)
-                            .fetchUserBusinessesApi();
-                        await ref
-                            .read(authProvider.notifier)
-                            .selectCompany(business.businessName, business);
-                        if (context.mounted) {
-                          context.go('/dashboard');
-                        }
+                        await _selectCompany(
+                          business.businessName,
+                          business,
+                          refreshBusinesses: true,
+                        );
                       } else if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -249,7 +268,7 @@ class _CompanySelectionScreenState
     final bool hasBusinesses =
         userBusinesses.isNotEmpty || fallbackBusinesses.isNotEmpty;
 
-    return Scaffold(
+    final screen = Scaffold(
       backgroundColor: JoynColors.background,
       appBar: AppBar(
         backgroundColor: JoynColors.background,
@@ -411,6 +430,34 @@ class _CompanySelectionScreenState
             ),
           ],
         ),
+      ),
+    );
+    final loadingMessage = _loadingMessage;
+    return PopScope(
+      canPop: loadingMessage == null,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          screen,
+          if (loadingMessage != null) ...[
+            const ModalBarrier(dismissible: false, color: Colors.black26),
+            Center(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 12),
+                      Text(loadingMessage),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
