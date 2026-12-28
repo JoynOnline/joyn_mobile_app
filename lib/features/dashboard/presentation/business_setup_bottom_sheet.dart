@@ -6,11 +6,13 @@ import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/widgets/joyn_button.dart';
 import '../../auth/providers/auth_provider.dart';
+import "../../../core/utils/EmailValidator.dart";
 
 class _Premium {
   static List<BoxShadow> cardShadow = [
     BoxShadow(
       color: Colors.black.withValues(alpha: 0.05),
+
       blurRadius: 20,
       offset: const Offset(0, 8),
     ),
@@ -48,19 +50,13 @@ class _Premium {
   static LinearGradient gradient(Color color) => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      color,
-      Color.lerp(color, Colors.black, 0.18) ?? color,
-    ],
+    colors: [color, Color.lerp(color, Colors.black, 0.18) ?? color],
   );
 
   static LinearGradient surfaceGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Colors.white,
-      JoynColors.background,
-    ],
+    colors: [Colors.white, JoynColors.background],
   );
 }
 
@@ -82,6 +78,9 @@ class _BusinessSetupBottomSheetState
   final FocusNode _businessNameFocusNode = FocusNode();
   final FocusNode _emailFocusNode = FocusNode();
   bool _isSubmitting = false;
+
+  String? _businessNameError;
+  String? _emailError;
 
   @override
   void initState() {
@@ -105,41 +104,40 @@ class _BusinessSetupBottomSheetState
   Future<void> _submit(bool isSkip) async {
     if (_isSubmitting) return;
     if (!isSkip) {
+      final businessName = _businessNameController.text.trim();
 
-      if (_businessNameController.text.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
-                Text(
-                  'Business name is required',
-                  style: JoynTypography.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+      setState(() {
+        _businessNameError = businessName.isEmpty
+            ? 'Business name is required'
+            : null;
+      });
+
+      if (_businessNameError != null) {
+        _businessNameFocusNode.requestFocus();
+        return;
+      }
+
+      final emailError = EmailValidator.validateEmail(_emailController.text);
+
+      setState(() {
+        _emailError = emailError;
+      });
+
+      if (emailError != null) {
+        _emailFocusNode.requestFocus();
         return;
       }
 
       HapticFeedback.mediumImpact();
       setState(() => _isSubmitting = true);
       try {
-        await ref.read(authProvider.notifier).updateBusinessInfo(
-          name: _nameController.text.trim(),
-          businessName: _businessNameController.text.trim(),
-          email: _emailController.text.trim(),
-        );
+        await ref
+            .read(authProvider.notifier)
+            .updateBusinessInfo(
+              name: _nameController.text.trim(),
+              businessName: _businessNameController.text.trim(),
+              email: _emailController.text.trim(),
+            );
       } finally {
         if (mounted) setState(() => _isSubmitting = false);
       }
@@ -166,7 +164,6 @@ class _BusinessSetupBottomSheetState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-
         Row(
           children: [
             Text(
@@ -211,7 +208,10 @@ class _BusinessSetupBottomSheetState
             children: [
               if (icon != null) ...[
                 Padding(
-                  padding: EdgeInsets.only(left: 14, top: maxLines > 1 ? 14 : 0),
+                  padding: EdgeInsets.only(
+                    left: 14,
+                    top: maxLines > 1 ? 14 : 0,
+                  ),
                   child: Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
@@ -401,6 +401,20 @@ class _BusinessSetupBottomSheetState
               isRequired: true,
             ),
 
+            if (_businessNameError != null) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  _businessNameError!,
+                  style: JoynTypography.bodyMedium.copyWith(
+                    color: JoynColors.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+
             const SizedBox(height: 16),
 
             _buildLabeledInputField(
@@ -412,6 +426,21 @@ class _BusinessSetupBottomSheetState
               icon: Icons.email_outlined,
               isRequired: false,
             ),
+
+            // ADD ERROR HERE
+            if (_emailError != null) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  _emailError!,
+                  style: JoynTypography.bodyMedium.copyWith(
+                    color: JoynColors.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
 
             const SizedBox(height: 28),
 

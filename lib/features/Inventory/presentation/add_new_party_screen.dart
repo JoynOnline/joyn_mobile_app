@@ -14,10 +14,14 @@ import '../../../core/widgets/custom_crop_dialog.dart';
 import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
 import 'package:joyn/features/Inventory/widgets/avatar.dart';
+import '../../../core/utils/EmailValidator.dart';
 
 enum PartySaveMode { mainParty, oneTimeCustomer }
+
 enum PartyType { customer, supplier, both }
+
 enum BalanceType { toReceive, toPay }
+
 enum PriorityLevel { high, medium, low }
 
 const List<String> _kGstTypes = [
@@ -79,24 +83,48 @@ const List<String> _kIndianStates = [
 /// ---------------------------------------------------------------------
 class _Premium {
   static List<BoxShadow> cardShadow = [
-    BoxShadow(color: Colors.black.withValues(alpha: 0.045), blurRadius: 24, offset: const Offset(0, 10)),
-    BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 3, offset: const Offset(0, 1)),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.045),
+      blurRadius: 24,
+      offset: const Offset(0, 10),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.03),
+      blurRadius: 3,
+      offset: const Offset(0, 1),
+    ),
   ];
 
   static List<BoxShadow> fieldShadow = [
-    BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2)),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.03),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
+    ),
   ];
 
   static List<BoxShadow> fieldShadowFocused(Color color) => [
-    BoxShadow(color: color.withValues(alpha: 0.12), blurRadius: 14, offset: const Offset(0, 4)),
+    BoxShadow(
+      color: color.withValues(alpha: 0.12),
+      blurRadius: 14,
+      offset: const Offset(0, 4),
+    ),
   ];
 
   static List<BoxShadow> chipShadow(Color color) => [
-    BoxShadow(color: color.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 7)),
+    BoxShadow(
+      color: color.withValues(alpha: 0.25),
+      blurRadius: 16,
+      offset: const Offset(0, 7),
+    ),
   ];
 
   static List<BoxShadow> softGlow(Color color) => [
-    BoxShadow(color: color.withValues(alpha: 0.16), blurRadius: 22, offset: const Offset(0, 8)),
+    BoxShadow(
+      color: color.withValues(alpha: 0.16),
+      blurRadius: 22,
+      offset: const Offset(0, 8),
+    ),
   ];
 
   static LinearGradient gradient(Color color) => LinearGradient(
@@ -111,8 +139,10 @@ class _Premium {
     colors: [Colors.white, JoynColors.background],
   );
 
-  static Border hairline({double width = 1.1, double alpha = 1}) =>
-      Border.all(color: JoynColors.border.withValues(alpha: alpha), width: width);
+  static Border hairline({double width = 1.1, double alpha = 1}) => Border.all(
+    color: JoynColors.border.withValues(alpha: alpha),
+    width: width,
+  );
 }
 
 const String kSavedPartiesPrefsKey = 'joyn_saved_parties';
@@ -160,6 +190,8 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
 
   String _selectedGstType = _kGstTypes.first;
   String? _selectedState;
+  String? _emailError;
+  String? _partyNameError;
 
   bool get _isOneTimeCustomer => _saveMode == PartySaveMode.oneTimeCustomer;
   bool get _isEditMode => widget.existingParty != null;
@@ -188,14 +220,17 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     try {
       final name = (party is Map) ? party['name'] : party.name;
       final category = (party is Map) ? party['category'] : party.category;
-      final contact = (party is Map) ? party['contactNumber'] : party.contactNumber;
+      final contact = (party is Map)
+          ? party['contactNumber']
+          : party.contactNumber;
       final email = (party is Map) ? party['email'] : party.email;
       final address = (party is Map) ? party['address'] : party.address;
 
       if (name != null) _partyNameController.text = name.toString();
       if (category != null && category.toString().isNotEmpty) {
         _selectedCategory = category.toString();
-        if (!_categories.contains(_selectedCategory)) _categories.add(_selectedCategory!);
+        if (!_categories.contains(_selectedCategory))
+          _categories.add(_selectedCategory!);
       }
       if (contact != null) _contactNumberController.text = contact.toString();
       if (email != null) _emailController.text = email.toString();
@@ -205,17 +240,19 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
         if (party.openingBalance != 0) {
           _openingBalanceController.text = party.openingBalance.toString();
         }
-        _balanceType = party.balanceType == 'toPay' ? BalanceType.toPay : BalanceType.toReceive;
+        _balanceType = party.balanceType == 'toPay'
+            ? BalanceType.toPay
+            : BalanceType.toReceive;
         if (party.creditLimit != null) {
           _creditLimitController.text = party.creditLimit!.toStringAsFixed(0);
         }
 
         _partyType = PartyType.values.firstWhere(
-              (t) => t.name == party.partyType,
+          (t) => t.name == party.partyType,
           orElse: () => PartyType.customer,
         );
         _priorityLevel = PriorityLevel.values.firstWhere(
-              (p) => p.name == party.priorityLevel,
+          (p) => p.name == party.priorityLevel,
           orElse: () => PriorityLevel.medium,
         );
         if (party.photoPath.isNotEmpty && File(party.photoPath).existsSync()) {
@@ -251,19 +288,46 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('New Category', style: JoynTypography.titleMedium.copyWith(fontSize: 18, fontWeight: FontWeight.w800)),
+        title: Text(
+          'New Category',
+          style: JoynTypography.titleMedium.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         content: TextField(
           controller: controller,
           decoration: InputDecoration(
             hintText: 'Enter category name',
             filled: true,
             fillColor: JoynColors.chipBackground,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel', style: TextStyle(color: JoynColors.secondaryText, fontWeight: FontWeight.w600))),
-          TextButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text('Add', style: TextStyle(color: JoynColors.primary, fontWeight: FontWeight.w800))),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Cancel',
+              style: TextStyle(
+                color: JoynColors.secondaryText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: Text(
+              'Add',
+              style: TextStyle(
+                color: JoynColors.primary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -285,8 +349,26 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
         title: const Text('Delete Category?'),
         content: Text('Remove "$category" from your category list?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel', style: TextStyle(color: JoynColors.secondaryText, fontWeight: FontWeight.w600))),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text('Delete', style: TextStyle(color: JoynColors.error, fontWeight: FontWeight.w800))),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              'Cancel',
+              style: TextStyle(
+                color: JoynColors.secondaryText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              'Delete',
+              style: TextStyle(
+                color: JoynColors.error,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -316,7 +398,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2035),
       builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(colorScheme: ColorScheme.light(primary: JoynColors.primary)),
+        data: Theme.of(
+          context,
+        ).copyWith(colorScheme: ColorScheme.light(primary: JoynColors.primary)),
         child: child!,
       ),
     );
@@ -330,7 +414,13 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Set Credit Limit', style: JoynTypography.titleMedium.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+        title: Text(
+          'Set Credit Limit',
+          style: JoynTypography.titleMedium.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.number,
@@ -338,12 +428,33 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             hintText: 'Enter credit limit amount',
             filled: true,
             fillColor: JoynColors.chipBackground,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel', style: TextStyle(color: JoynColors.secondaryText, fontWeight: FontWeight.w600))),
-          TextButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text('Save', style: TextStyle(color: JoynColors.primary, fontWeight: FontWeight.w800))),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Cancel',
+              style: TextStyle(
+                color: JoynColors.secondaryText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: Text(
+              'Save',
+              style: TextStyle(
+                color: JoynColors.primary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -355,13 +466,21 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     return showDialog<File>(
       context: context,
       barrierColor: Colors.black54,
-      builder: (_) => CustomCropDialog(imageFile: File(sourcePath), title: 'Crop & Adjust Photo', aspectRatio: 1),
+      builder: (_) => CustomCropDialog(
+        imageFile: File(sourcePath),
+        title: 'Crop & Adjust Photo',
+        aspectRatio: 1,
+      ),
     );
   }
 
   Future<void> _pickImageFromCamera() async {
     try {
-      final XFile? image = await _imagePicker.pickImage(source: ImageSource.camera, imageQuality: 90, maxWidth: 1600);
+      final XFile? image = await _imagePicker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 90,
+        maxWidth: 1600,
+      );
       if (image == null) return;
       final cropped = await _cropImage(image.path);
       if (cropped != null && mounted) {
@@ -372,18 +491,26 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Could not open camera: $e'),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open camera: $e'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
       }
     }
   }
 
   Future<void> _pickImageFromGallery() async {
     try {
-      final XFile? image = await _imagePicker.pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 1600);
+      final XFile? image = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+        maxWidth: 1600,
+      );
       if (image == null) return;
       final cropped = await _cropImage(image.path);
       if (cropped != null && mounted) {
@@ -394,11 +521,15 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Could not open gallery: $e'),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open gallery: $e'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
       }
     }
   }
@@ -407,19 +538,35 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (context) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(width: 40, height: 4.5, margin: const EdgeInsets.only(top: 14, bottom: 14), decoration: BoxDecoration(color: JoynColors.border, borderRadius: BorderRadius.circular(3))),
+              Container(
+                width: 40,
+                height: 4.5,
+                margin: const EdgeInsets.only(top: 14, bottom: 14),
+                decoration: BoxDecoration(
+                  color: JoynColors.border,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.only(left: 20, bottom: 6),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Add Photo', style: JoynTypography.titleMedium.copyWith(fontSize: 16, fontWeight: FontWeight.w800)),
+                  child: Text(
+                    'Add Photo',
+                    style: JoynTypography.titleMedium.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ),
               _buildPhotoSourceTile(Icons.photo_camera_rounded, 'Camera', () {
@@ -430,10 +577,14 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                 Navigator.pop(context);
                 _pickImageFromGallery();
               }),
-              _buildPhotoSourceTile(Icons.face_retouching_natural_rounded, 'Avatar', () {
-                Navigator.pop(context);
-                _showAvatarPicker();
-              }),
+              _buildPhotoSourceTile(
+                Icons.face_retouching_natural_rounded,
+                'Avatar',
+                () {
+                  Navigator.pop(context);
+                  _showAvatarPicker();
+                },
+              ),
               const SizedBox(height: 8),
             ],
           ),
@@ -442,7 +593,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     );
   }
 
-  Widget _buildPhotoSourceTile(IconData icon, String label, VoidCallback onTap) {
+  Widget _buildPhotoSourceTile(
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -452,13 +607,26 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: JoynColors.primary.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(13)),
+              decoration: BoxDecoration(
+                color: JoynColors.primary.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(13),
+              ),
               child: Icon(icon, size: 19, color: JoynColors.primary),
             ),
             const SizedBox(width: 14),
-            Text(label, style: JoynTypography.bodyLarge.copyWith(fontSize: 15, fontWeight: FontWeight.w600)),
+            Text(
+              label,
+              style: JoynTypography.bodyLarge.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             const Spacer(),
-            Icon(Icons.chevron_right_rounded, size: 18, color: JoynColors.secondaryText.withValues(alpha: 0.5)),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: JoynColors.secondaryText.withValues(alpha: 0.5),
+            ),
           ],
         ),
       ),
@@ -466,7 +634,8 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   }
 
   Widget _buildPhotoPicker() {
-    final avatar = (_selectedAvatarIndex != null &&
+    final avatar =
+        (_selectedAvatarIndex != null &&
             _selectedAvatarIndex! >= 0 &&
             _selectedAvatarIndex! < kPartyAvatarOptions.length)
         ? kPartyAvatarOptions[_selectedAvatarIndex!]
@@ -486,45 +655,67 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
               shape: BoxShape.circle,
               gradient: hasContent
                   ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [JoynColors.primary, JoynColors.primary.withValues(alpha: 0.35)],
-              )
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        JoynColors.primary,
+                        JoynColors.primary.withValues(alpha: 0.35),
+                      ],
+                    )
                   : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  JoynColors.primary.withValues(alpha: 0.16),
-                  JoynColors.primary.withValues(alpha: 0.05),
-                ],
-              ),
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        JoynColors.primary.withValues(alpha: 0.16),
+                        JoynColors.primary.withValues(alpha: 0.05),
+                      ],
+                    ),
               boxShadow: hasContent
                   ? _Premium.softGlow(JoynColors.primary)
-                  : [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 14, offset: const Offset(0, 5))],
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
             ),
             child: Container(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: !hasContent ? Colors.white : null,
                 gradient: avatar != null
-                    ? LinearGradient(colors: avatar.gradient, begin: Alignment.topLeft, end: Alignment.bottomRight)
+                    ? LinearGradient(
+                        colors: avatar.gradient,
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
                     : null,
-                image: _photoFile != null ? DecorationImage(image: FileImage(_photoFile!), fit: BoxFit.cover) : null,
+                image: _photoFile != null
+                    ? DecorationImage(
+                        image: FileImage(_photoFile!),
+                        fit: BoxFit.cover,
+                      )
+                    : null,
                 border: Border.all(color: Colors.white, width: 3),
               ),
               alignment: Alignment.center,
               child: (_photoFile == null && avatar == null)
-                  ? Icon(Icons.add_a_photo_outlined, color: JoynColors.primary.withValues(alpha: 0.55), size: 28)
+                  ? Icon(
+                      Icons.add_a_photo_outlined,
+                      color: JoynColors.primary.withValues(alpha: 0.55),
+                      size: 28,
+                    )
                   : (_photoFile == null
-                      ? ClipOval(
-                          child: Image.asset(
-                            avatar!.assetPath,
-                            width: 90,
-                            height: 90,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      : null),
+                        ? ClipOval(
+                            child: Image.asset(
+                              avatar!.assetPath,
+                              width: 90,
+                              height: 90,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : null),
             ),
           ),
           Positioned(
@@ -538,7 +729,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                 border: Border.all(color: Colors.white, width: 2.5),
                 boxShadow: _Premium.chipShadow(JoynColors.primary),
               ),
-              child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 14),
+              child: const Icon(
+                Icons.camera_alt_rounded,
+                color: Colors.white,
+                size: 14,
+              ),
             ),
           ),
         ],
@@ -550,7 +745,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (context) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -558,8 +755,24 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(child: Container(width: 40, height: 4.5, margin: const EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: JoynColors.border, borderRadius: BorderRadius.circular(3)))),
-              Text('Choose an Avatar', style: JoynTypography.titleMedium.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4.5,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: JoynColors.border,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              Text(
+                'Choose an Avatar',
+                style: JoynTypography.titleMedium.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 18),
               Wrap(
                 spacing: 14,
@@ -585,9 +798,29 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                           height: 62,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: LinearGradient(colors: option.gradient, begin: Alignment.topLeft, end: Alignment.bottomRight),
-                            border: selected ? Border.all(color: JoynColors.primary, width: 2.5) : Border.all(color: Colors.transparent, width: 2.5),
-                            boxShadow: [BoxShadow(color: option.gradient.last.withValues(alpha: 0.32), blurRadius: 12, offset: const Offset(0, 5))],
+                            gradient: LinearGradient(
+                              colors: option.gradient,
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            border: selected
+                                ? Border.all(
+                                    color: JoynColors.primary,
+                                    width: 2.5,
+                                  )
+                                : Border.all(
+                                    color: Colors.transparent,
+                                    width: 2.5,
+                                  ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: option.gradient.last.withValues(
+                                  alpha: 0.32,
+                                ),
+                                blurRadius: 12,
+                                offset: const Offset(0, 5),
+                              ),
+                            ],
                           ),
                           alignment: Alignment.center,
                           child: ClipOval(
@@ -605,8 +838,19 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                             right: -4,
                             child: Container(
                               padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(color: JoynColors.primary, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
-                              child: const Icon(Icons.check_rounded, color: Colors.white, size: 12),
+                              decoration: BoxDecoration(
+                                color: JoynColors.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.check_rounded,
+                                color: Colors.white,
+                                size: 12,
+                              ),
                             ),
                           ),
                       ],
@@ -626,7 +870,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       context: context,
       backgroundColor: Colors.white,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (context) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
@@ -634,8 +880,24 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(child: Container(width: 40, height: 4.5, margin: const EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: JoynColors.border, borderRadius: BorderRadius.circular(3)))),
-              Text('GST Type', style: JoynTypography.titleMedium.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4.5,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: JoynColors.border,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              Text(
+                'GST Type',
+                style: JoynTypography.titleMedium.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 8),
               Flexible(
                 child: ListView.builder(
@@ -651,13 +913,29 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                         setState(() => _selectedGstType = type);
                         Navigator.pop(context);
                       },
-                      title: Text(type, style: JoynTypography.bodyLarge.copyWith(fontSize: 14.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? JoynColors.primary : Colors.black87)),
+                      title: Text(
+                        type,
+                        style: JoynTypography.bodyLarge.copyWith(
+                          fontSize: 14.5,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: selected ? JoynColors.primary : Colors.black87,
+                        ),
+                      ),
                       trailing: selected
                           ? Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(color: JoynColors.primary, shape: BoxShape.circle),
-                        child: const Icon(Icons.check_rounded, color: Colors.white, size: 12),
-                      )
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: JoynColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.check_rounded,
+                                color: Colors.white,
+                                size: 12,
+                              ),
+                            )
                           : null,
                     );
                   },
@@ -675,27 +953,55 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       context: context,
       backgroundColor: Colors.white,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (context) {
         String query = '';
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final filtered = _kIndianStates.where((s) => s.toLowerCase().contains(query.toLowerCase())).toList();
+            final filtered = _kIndianStates
+                .where((s) => s.toLowerCase().contains(query.toLowerCase()))
+                .toList();
             return SafeArea(
               child: Padding(
-                padding: EdgeInsets.only(left: 20, right: 20, top: 12, bottom: MediaQuery.of(context).viewInsets.bottom + 12),
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 12,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 12,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(child: Container(width: 40, height: 4.5, margin: const EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: JoynColors.border, borderRadius: BorderRadius.circular(3)))),
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4.5,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: JoynColors.border,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('State', style: JoynTypography.titleMedium.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text(
+                          'State',
+                          style: JoynTypography.titleMedium.copyWith(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                         IconButton(
                           icon: const Icon(Icons.close_rounded),
-                          style: IconButton.styleFrom(backgroundColor: JoynColors.chipBackground, shape: const CircleBorder()),
+                          style: IconButton.styleFrom(
+                            backgroundColor: JoynColors.chipBackground,
+                            shape: const CircleBorder(),
+                          ),
                           onPressed: () => Navigator.pop(context),
                         ),
                       ],
@@ -709,13 +1015,21 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                         prefixIcon: const Icon(Icons.search_rounded, size: 20),
                         filled: true,
                         fillColor: JoynColors.chipBackground,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                        contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 14),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 0,
+                          horizontal: 14,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(context).size.height * 0.5,
+                      ),
                       child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: filtered.length,
@@ -729,13 +1043,31 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                               setState(() => _selectedState = state);
                               Navigator.pop(context);
                             },
-                            title: Text(state, style: JoynTypography.bodyLarge.copyWith(fontSize: 14.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? JoynColors.primary : Colors.black87)),
+                            title: Text(
+                              state,
+                              style: JoynTypography.bodyLarge.copyWith(
+                                fontSize: 14.5,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? JoynColors.primary
+                                    : Colors.black87,
+                              ),
+                            ),
                             trailing: selected
                                 ? Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(color: JoynColors.primary, shape: BoxShape.circle),
-                              child: const Icon(Icons.check_rounded, color: Colors.white, size: 12),
-                            )
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: JoynColors.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.check_rounded,
+                                      color: Colors.white,
+                                      size: 12,
+                                    ),
+                                  )
                                 : null,
                           );
                         },
@@ -790,12 +1122,15 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Party Type',
-            style: JoynTypography.bodyMedium.copyWith(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: JoynColors.secondaryText,
-                letterSpacing: 0.1)),
+        Text(
+          'Party Type',
+          style: JoynTypography.bodyMedium.copyWith(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: JoynColors.secondaryText,
+            letterSpacing: 0.1,
+          ),
+        ),
         const SizedBox(height: 6),
         Container(
           height: 54,
@@ -811,10 +1146,14 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                    color: JoynColors.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(9)),
-                child: const Icon(Icons.groups_outlined,
-                    size: 15, color: JoynColors.primary),
+                  color: JoynColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  Icons.groups_outlined,
+                  size: 15,
+                  color: JoynColors.primary,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -823,29 +1162,36 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                     value: _partyType,
                     isExpanded: true,
                     isDense: true,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                        color: JoynColors.primary, size: 20),
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: JoynColors.primary,
+                      size: 20,
+                    ),
                     style: JoynTypography.bodyLarge.copyWith(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
                     borderRadius: BorderRadius.circular(14),
                     // ← Prevents dropdown menu items from wrapping
                     itemHeight: null,
                     selectedItemBuilder: (context) => PartyType.values
-                        .map((type) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _partyTypeLabel(type),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                        style: JoynTypography.bodyLarge.copyWith(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87),
-                      ),
-                    ))
+                        .map(
+                          (type) => Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _partyTypeLabel(type),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              softWrap: false,
+                              style: JoynTypography.bodyLarge.copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                        )
                         .toList(),
                     onChanged: (val) {
                       if (val == null) return;
@@ -853,15 +1199,17 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                       setState(() => _partyType = val);
                     },
                     items: PartyType.values
-                        .map((type) => DropdownMenuItem(
-                      value: type,
-                      child: Text(
-                        _partyTypeLabel(type),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                      ),
-                    ))
+                        .map(
+                          (type) => DropdownMenuItem(
+                            value: type,
+                            child: Text(
+                              _partyTypeLabel(type),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              softWrap: false,
+                            ),
+                          ),
+                        )
                         .toList(),
                   ),
                 ),
@@ -877,12 +1225,15 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Priority Level',
-            style: JoynTypography.bodyMedium.copyWith(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: JoynColors.secondaryText,
-                letterSpacing: 0.1)),
+        Text(
+          'Priority Level',
+          style: JoynTypography.bodyMedium.copyWith(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: JoynColors.secondaryText,
+            letterSpacing: 0.1,
+          ),
+        ),
         const SizedBox(height: 6),
         Container(
           height: 54,
@@ -898,10 +1249,14 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                    color: _priorityColor(_priorityLevel).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(9)),
-                child: Icon(Icons.flag_rounded,
-                    size: 15, color: _priorityColor(_priorityLevel)),
+                  color: _priorityColor(_priorityLevel).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.flag_rounded,
+                  size: 15,
+                  color: _priorityColor(_priorityLevel),
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -910,28 +1265,35 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                     value: _priorityLevel,
                     isExpanded: true,
                     isDense: true,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                        color: JoynColors.primary, size: 20),
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: JoynColors.primary,
+                      size: 20,
+                    ),
                     style: JoynTypography.bodyLarge.copyWith(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
                     borderRadius: BorderRadius.circular(14),
                     itemHeight: null,
                     selectedItemBuilder: (context) => PriorityLevel.values
-                        .map((level) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _priorityLabel(level),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                        style: JoynTypography.bodyLarge.copyWith(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87),
-                      ),
-                    ))
+                        .map(
+                          (level) => Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _priorityLabel(level),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              softWrap: false,
+                              style: JoynTypography.bodyLarge.copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                        )
                         .toList(),
                     onChanged: (val) {
                       if (val == null) return;
@@ -939,15 +1301,17 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                       setState(() => _priorityLevel = val);
                     },
                     items: PriorityLevel.values
-                        .map((level) => DropdownMenuItem(
-                      value: level,
-                      child: Text(
-                        _priorityLabel(level),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                      ),
-                    ))
+                        .map(
+                          (level) => DropdownMenuItem(
+                            value: level,
+                            child: Text(
+                              _priorityLabel(level),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              softWrap: false,
+                            ),
+                          ),
+                        )
                         .toList(),
                   ),
                 ),
@@ -986,15 +1350,34 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   }
 
   Future<void> _saveToDatabase({bool andNew = false}) async {
-    if (_partyNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Party Name is required')));
+    final nameError = _partyNameController.text.trim().isEmpty
+        ? 'Party Name is required'
+        : null;
+
+    setState(() {
+      _partyNameError = nameError;
+    });
+
+    if (nameError != null) {
+      return;
+    }
+
+    final emailError = EmailValidator.validateEmail(_emailController.text);
+
+    setState(() {
+      _emailError = emailError;
+    });
+
+    if (emailError != null) {
       return;
     }
 
     final partyData = {
       'name': _partyNameController.text.trim(),
       'contactNumber': _contactNumberController.text.trim(),
-      'saveMode': _saveMode == PartySaveMode.mainParty ? 'mainParty' : 'oneTimeCustomer',
+      'saveMode': _saveMode == PartySaveMode.mainParty
+          ? 'mainParty'
+          : 'oneTimeCustomer',
       'type': _partyType.name,
       'partyType': _partyType.name,
       'priorityLevel': _priorityLevel.name,
@@ -1016,15 +1399,22 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     if (!_isOneTimeCustomer) {
       await _persistParty(partyData);
 
-      final creditLimitValue = double.tryParse(_creditLimitController.text.trim());
-      final openingBalanceValue = double.tryParse(_openingBalanceController.text.trim()) ?? 0;
+      final creditLimitValue = double.tryParse(
+        _creditLimitController.text.trim(),
+      );
+      final openingBalanceValue =
+          double.tryParse(_openingBalanceController.text.trim()) ?? 0;
 
       if (_isEditMode) {
         final existing = widget.existingParty;
-        final createdAt = (existing is PartyModel) ? existing.createdAt : DateTime.now();
+        final createdAt = (existing is PartyModel)
+            ? existing.createdAt
+            : DateTime.now();
 
         final party = PartyModel(
-          id: _existingPartyId ?? generateUuidV4(),
+          id:
+              _existingPartyId ??
+              DateTime.now().millisecondsSinceEpoch.toString(),
           name: _partyNameController.text.trim(),
           category: _selectedCategory ?? '',
           contactNumber: _contactNumberController.text.trim(),
@@ -1071,7 +1461,13 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(_isEditMode ? 'Party updated successfully!' : (_isOneTimeCustomer ? 'Customer added for this bill!' : 'Party saved successfully!')),
+        content: Text(
+          _isEditMode
+              ? 'Party updated successfully!'
+              : (_isOneTimeCustomer
+                    ? 'Customer added for this bill!'
+                    : 'Party saved successfully!'),
+        ),
         backgroundColor: JoynColors.primary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1080,6 +1476,8 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
 
     if (andNew) {
       setState(() {
+        _partyNameError = null;
+        _emailError = null;
         _partyNameController.clear();
         _contactNumberController.clear();
         _openingBalanceController.clear();
@@ -1130,7 +1528,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                   ),
                 ],
               ),
-              child: const Icon(Icons.arrow_back_rounded, color: Colors.black87, size: 18),
+              child: const Icon(
+                Icons.arrow_back_rounded,
+                color: Colors.black87,
+                size: 18,
+              ),
             ),
             onPressed: () => context.pop(), // ← FIXED: just go back
           ),
@@ -1158,7 +1560,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                   const SizedBox(height: 26),
 
                   if (!_isOneTimeCustomer) ...[
-                    _buildSectionHeader(2, 'Balance Details', Icons.account_balance_wallet_outlined),
+                    _buildSectionHeader(
+                      2,
+                      'Balance Details',
+                      Icons.account_balance_wallet_outlined,
+                    ),
                     const SizedBox(height: 14),
                     _buildBalanceDetailsCard(),
                     const SizedBox(height: 26),
@@ -1171,7 +1577,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                     const SizedBox(height: 26),
                   ],
 
-                  _buildSectionHeader(_isOneTimeCustomer ? 2 : 4, 'Address & GST', Icons.location_on_outlined),
+                  _buildSectionHeader(
+                    _isOneTimeCustomer ? 2 : 4,
+                    'Address & GST',
+                    Icons.location_on_outlined,
+                  ),
                   const SizedBox(height: 14),
                   _buildDetailTabsCard(),
                   const SizedBox(height: 16),
@@ -1199,16 +1609,34 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             shape: BoxShape.circle,
             boxShadow: _Premium.chipShadow(JoynColors.primary),
           ),
-          child: Text('$number', style: JoynTypography.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
+          child: Text(
+            '$number',
+            style: JoynTypography.caption.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+            ),
+          ),
         ),
         const SizedBox(width: 10),
         Container(
           padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(color: JoynColors.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(
+            color: JoynColors.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Icon(icon, size: 15, color: JoynColors.primary),
         ),
         const SizedBox(width: 8),
-        Text(title, style: JoynTypography.bodyLarge.copyWith(fontWeight: FontWeight.w800, fontSize: 16.5, letterSpacing: -0.2, color: Colors.black87)),
+        Text(
+          title,
+          style: JoynTypography.bodyLarge.copyWith(
+            fontWeight: FontWeight.w800,
+            fontSize: 16.5,
+            letterSpacing: -0.2,
+            color: Colors.black87,
+          ),
+        ),
       ],
     );
   }
@@ -1238,7 +1666,20 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
           const SizedBox(height: 18),
           Container(height: 1, color: JoynColors.border.withValues(alpha: 0.7)),
           const SizedBox(height: 18),
-          _buildFormField(label: 'Party Name *', hintText: 'Enter party name', controller: _partyNameController, icon: Icons.person_outline_rounded),
+          _buildFormField(
+            label: 'Party Name *',
+            hintText: 'Enter party name',
+            controller: _partyNameController,
+            icon: Icons.person_outline_rounded,
+            errorText: _partyNameError,
+            onChanged: (value) {
+              if (value.trim().isNotEmpty && _partyNameError != null) {
+                setState(() {
+                  _partyNameError = null;
+                });
+              }
+            },
+          ),
           const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerLeft,
@@ -1252,20 +1693,55 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(color: JoynColors.primary.withValues(alpha: 0.10), shape: BoxShape.circle),
-                      child: const Icon(Icons.contacts_rounded, size: 12, color: JoynColors.primary),
+                      decoration: BoxDecoration(
+                        color: JoynColors.primary.withValues(alpha: 0.10),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.contacts_rounded,
+                        size: 12,
+                        color: JoynColors.primary,
+                      ),
                     ),
+
                     const SizedBox(width: 6),
-                    Text('Add party through contacts', style: JoynTypography.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: JoynColors.primary)),
+                    Text(
+                      'Add party through contacts',
+                      style: JoynTypography.caption.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: JoynColors.primary,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
           ),
           const SizedBox(height: 16),
-          _buildFormField(label: 'Contact Number', hintText: 'Enter contact number', controller: _contactNumberController, keyboardType: TextInputType.phone, icon: Icons.call_outlined),
+          _buildFormField(
+            label: 'Contact Number',
+            hintText: 'Enter contact number',
+            controller: _contactNumberController,
+            keyboardType: TextInputType.phone,
+            icon: Icons.call_outlined,
+          ),
           const SizedBox(height: 16),
-          _buildFormField(label: 'Email Address', hintText: 'Enter email address', controller: _emailController, keyboardType: TextInputType.emailAddress, icon: Icons.email_outlined),
+          _buildFormField(
+            label: 'Email Address',
+            hintText: 'Enter email address',
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            icon: Icons.email_outlined,
+            errorText: _emailError,
+            onChanged: (value) {
+              if (_emailError != null) {
+                setState(() {
+                  _emailError = EmailValidator.validateEmail(value);
+                });
+              }
+            },
+          ),
         ],
       ),
     );
@@ -1286,7 +1762,15 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: _buildFormField(label: 'Opening Balance', hintText: '0', controller: _openingBalanceController, keyboardType: TextInputType.number, icon: Icons.currency_rupee_rounded)),
+              Expanded(
+                child: _buildFormField(
+                  label: 'Opening Balance',
+                  hintText: '0',
+                  controller: _openingBalanceController,
+                  keyboardType: TextInputType.number,
+                  icon: Icons.currency_rupee_rounded,
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(child: _buildAsOfDateField()),
             ],
@@ -1307,12 +1791,15 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('As of Date',
-            style: JoynTypography.bodyMedium.copyWith(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: JoynColors.secondaryText,
-                letterSpacing: 0.1)),
+        Text(
+          'As of Date',
+          style: JoynTypography.bodyMedium.copyWith(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: JoynColors.secondaryText,
+            letterSpacing: 0.1,
+          ),
+        ),
         const SizedBox(height: 6),
         InkWell(
           onTap: _pickAsOfDate,
@@ -1331,10 +1818,14 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                      color: JoynColors.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(9)),
-                  child: Icon(Icons.calendar_today_outlined,
-                      size: 13, color: JoynColors.primary),
+                    color: JoynColors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(
+                    Icons.calendar_today_outlined,
+                    size: 13,
+                    color: JoynColors.primary,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1349,8 +1840,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                     ),
                   ),
                 ),
-                const Icon(Icons.keyboard_arrow_down_rounded,
-                    color: JoynColors.primary, size: 18),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: JoynColors.primary,
+                  size: 18,
+                ),
               ],
             ),
           ),
@@ -1362,18 +1856,43 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   Widget _buildBalanceTypeSelector() {
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: JoynColors.chipBackground, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: JoynColors.chipBackground,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Row(
         children: [
-          Expanded(child: _buildBalancePill(label: 'To Receive', icon: Icons.call_received_rounded, color: JoynColors.success, selected: _balanceType == BalanceType.toReceive, onTap: () => setState(() => _balanceType = BalanceType.toReceive))),
+          Expanded(
+            child: _buildBalancePill(
+              label: 'To Receive',
+              icon: Icons.call_received_rounded,
+              color: JoynColors.success,
+              selected: _balanceType == BalanceType.toReceive,
+              onTap: () => setState(() => _balanceType = BalanceType.toReceive),
+            ),
+          ),
           const SizedBox(width: 4),
-          Expanded(child: _buildBalancePill(label: 'To Pay', icon: Icons.call_made_rounded, color: JoynColors.error, selected: _balanceType == BalanceType.toPay, onTap: () => setState(() => _balanceType = BalanceType.toPay))),
+          Expanded(
+            child: _buildBalancePill(
+              label: 'To Pay',
+              icon: Icons.call_made_rounded,
+              color: JoynColors.error,
+              selected: _balanceType == BalanceType.toPay,
+              onTap: () => setState(() => _balanceType = BalanceType.toPay),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildBalancePill({required String label, required IconData icon, required Color color, required bool selected, required VoidCallback onTap}) {
+  Widget _buildBalancePill({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
     return GestureDetector(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -1385,14 +1904,33 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
         decoration: BoxDecoration(
           color: selected ? Colors.white : Colors.transparent,
           borderRadius: BorderRadius.circular(13),
-          boxShadow: selected ? [BoxShadow(color: color.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 3))] : null,
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 14, color: selected ? color : JoynColors.secondaryText),
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? color : JoynColors.secondaryText,
+            ),
             const SizedBox(width: 6),
-            Text(label, style: JoynTypography.bodyMedium.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: selected ? color : JoynColors.secondaryText)),
+            Text(
+              label,
+              style: JoynTypography.bodyMedium.copyWith(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? color : JoynColors.secondaryText,
+              ),
+            ),
           ],
         ),
       ),
@@ -1408,26 +1946,50 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
         height: 54,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: hasLimit ? JoynColors.primary.withValues(alpha: 0.04) : Colors.white,
+          color: hasLimit
+              ? JoynColors.primary.withValues(alpha: 0.04)
+              : Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: hasLimit ? JoynColors.primary.withValues(alpha: 0.4) : JoynColors.border, width: 1.2),
+          border: Border.all(
+            color: hasLimit
+                ? JoynColors.primary.withValues(alpha: 0.4)
+                : JoynColors.border,
+            width: 1.2,
+          ),
           boxShadow: _Premium.fieldShadow,
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(color: JoynColors.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
-              child: Icon(hasLimit ? Icons.verified_rounded : Icons.add_card_rounded, size: 16, color: JoynColors.primary),
+              decoration: BoxDecoration(
+                color: JoynColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                hasLimit ? Icons.verified_rounded : Icons.add_card_rounded,
+                size: 16,
+                color: JoynColors.primary,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                hasLimit ? 'Credit Limit: ₹${_creditLimitController.text}' : 'Set Credit Limit',
-                style: JoynTypography.bodyLarge.copyWith(fontSize: 14.5, fontWeight: FontWeight.w700, color: JoynColors.primary),
+                hasLimit
+                    ? 'Credit Limit: ₹${_creditLimitController.text}'
+                    : 'Set Credit Limit',
+                style: JoynTypography.bodyLarge.copyWith(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: JoynColors.primary,
+                ),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: JoynColors.secondaryText.withValues(alpha: 0.6)),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: JoynColors.secondaryText.withValues(alpha: 0.6),
+            ),
           ],
         ),
       ),
@@ -1438,7 +2000,12 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(gradient: _Premium.surfaceGradient, borderRadius: BorderRadius.circular(20), border: _Premium.hairline(), boxShadow: _Premium.cardShadow),
+      decoration: BoxDecoration(
+        gradient: _Premium.surfaceGradient,
+        borderRadius: BorderRadius.circular(20),
+        border: _Premium.hairline(),
+        boxShadow: _Premium.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1456,21 +2023,41 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
                     decoration: BoxDecoration(
-                      gradient: selected ? _Premium.gradient(JoynColors.primary) : null,
+                      gradient: selected
+                          ? _Premium.gradient(JoynColors.primary)
+                          : null,
                       color: selected ? null : JoynColors.chipBackground,
                       borderRadius: BorderRadius.circular(20),
-                      boxShadow: selected ? _Premium.chipShadow(JoynColors.primary) : null,
+                      boxShadow: selected
+                          ? _Premium.chipShadow(JoynColors.primary)
+                          : null,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (selected) ...[
-                          const Icon(Icons.check_rounded, size: 13, color: Colors.white),
+                          const Icon(
+                            Icons.check_rounded,
+                            size: 13,
+                            color: Colors.white,
+                          ),
                           const SizedBox(width: 4),
                         ],
-                        Text(category, style: JoynTypography.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: selected ? Colors.white : JoynColors.secondaryText)),
+                        Text(
+                          category,
+                          style: JoynTypography.caption.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? Colors.white
+                                : JoynColors.secondaryText,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1479,14 +2066,35 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
               GestureDetector(
                 onTap: _createCategory,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: JoynColors.primary.withValues(alpha: 0.3), width: 1.2)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: JoynColors.primary.withValues(alpha: 0.3),
+                      width: 1.2,
+                    ),
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.add_rounded, size: 14, color: JoynColors.primary),
+                      const Icon(
+                        Icons.add_rounded,
+                        size: 14,
+                        color: JoynColors.primary,
+                      ),
                       const SizedBox(width: 3),
-                      Text('Add New', style: JoynTypography.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: JoynColors.primary)),
+                      Text(
+                        'Add New',
+                        style: JoynTypography.caption.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: JoynColors.primary,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1496,9 +2104,19 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              Icon(Icons.info_outline_rounded, size: 12, color: JoynColors.secondaryText.withValues(alpha: 0.6)),
+              Icon(
+                Icons.info_outline_rounded,
+                size: 12,
+                color: JoynColors.secondaryText.withValues(alpha: 0.6),
+              ),
               const SizedBox(width: 4),
-              Text('Long press a category to delete it', style: JoynTypography.caption.copyWith(fontSize: 11, color: JoynColors.secondaryText.withValues(alpha: 0.65))),
+              Text(
+                'Long press a category to delete it',
+                style: JoynTypography.caption.copyWith(
+                  fontSize: 11,
+                  color: JoynColors.secondaryText.withValues(alpha: 0.65),
+                ),
+              ),
             ],
           ),
         ],
@@ -1509,18 +2127,36 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   Widget _buildDetailTabsCard() {
     return Container(
       width: double.infinity,
-      decoration: BoxDecoration(gradient: _Premium.surfaceGradient, borderRadius: BorderRadius.circular(20), border: _Premium.hairline(), boxShadow: _Premium.cardShadow),
+      decoration: BoxDecoration(
+        gradient: _Premium.surfaceGradient,
+        borderRadius: BorderRadius.circular(20),
+        border: _Premium.hairline(),
+        boxShadow: _Premium.cardShadow,
+      ),
       child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
             child: Container(
               padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: JoynColors.chipBackground, borderRadius: BorderRadius.circular(16)),
-              child: Row(children: [Expanded(child: _buildDetailTabButton('Addresses', 0)), Expanded(child: _buildDetailTabButton('GST Details', 1))]),
+              decoration: BoxDecoration(
+                color: JoynColors.chipBackground,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: _buildDetailTabButton('Addresses', 0)),
+                  Expanded(child: _buildDetailTabButton('GST Details', 1)),
+                ],
+              ),
             ),
           ),
-          Padding(padding: const EdgeInsets.all(18), child: _selectedDetailTab == 0 ? _buildAddressesTab() : _buildGstDetailsTab()),
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: _selectedDetailTab == 0
+                ? _buildAddressesTab()
+                : _buildGstDetailsTab(),
+          ),
         ],
       ),
     );
@@ -1537,9 +2173,21 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(gradient: selected ? _Premium.gradient(JoynColors.primary) : null, color: selected ? null : Colors.transparent, borderRadius: BorderRadius.circular(13), boxShadow: selected ? _Premium.chipShadow(JoynColors.primary) : null),
+        decoration: BoxDecoration(
+          gradient: selected ? _Premium.gradient(JoynColors.primary) : null,
+          color: selected ? null : Colors.transparent,
+          borderRadius: BorderRadius.circular(13),
+          boxShadow: selected ? _Premium.chipShadow(JoynColors.primary) : null,
+        ),
         alignment: Alignment.center,
-        child: Text(label, style: JoynTypography.bodyLarge.copyWith(fontWeight: FontWeight.w700, fontSize: 13, color: selected ? Colors.white : JoynColors.secondaryText)),
+        child: Text(
+          label,
+          style: JoynTypography.bodyLarge.copyWith(
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            color: selected ? Colors.white : JoynColors.secondaryText,
+          ),
+        ),
       ),
     );
   }
@@ -1548,9 +2196,21 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildFormField(label: 'Billing Address', hintText: 'Enter billing address', controller: _billingAddressController, maxLines: 2, icon: Icons.location_on_outlined),
+        _buildFormField(
+          label: 'Billing Address',
+          hintText: 'Enter billing address',
+          controller: _billingAddressController,
+          maxLines: 2,
+          icon: Icons.location_on_outlined,
+        ),
         const SizedBox(height: 14),
-        _buildDropdownField(label: 'State', value: _selectedState ?? 'Select State', icon: Icons.map_outlined, onTap: _showStatePicker, isPlaceholder: _selectedState == null),
+        _buildDropdownField(
+          label: 'State',
+          value: _selectedState ?? 'Select State',
+          icon: Icons.map_outlined,
+          onTap: _showStatePicker,
+          isPlaceholder: _selectedState == null,
+        ),
       ],
     );
   }
@@ -1559,7 +2219,12 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildDropdownField(label: 'GST Type', value: _selectedGstType, icon: Icons.rule_folder_outlined, onTap: _showGstTypePicker),
+        _buildDropdownField(
+          label: 'GST Type',
+          value: _selectedGstType,
+          icon: Icons.rule_folder_outlined,
+          onTap: _showGstTypePicker,
+        ),
         const SizedBox(height: 14),
         _buildFormField(
           label: 'GSTIN',
@@ -1570,18 +2235,25 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             if (val.trim().length == 15) {
               final res = await ApiService.lookupGst(val.trim());
               if (res['success'] == true) {
-                if (res['address'] != null && (res['address'].toString().isNotEmpty)) {
+                if (res['address'] != null &&
+                    (res['address'].toString().isNotEmpty)) {
                   _billingAddressController.text = res['address'].toString();
                 }
-                if (res['state'] != null && (res['state'].toString().isNotEmpty)) {
+                if (res['state'] != null &&
+                    (res['state'].toString().isNotEmpty)) {
                   setState(() => _selectedState = res['state'].toString());
                 }
-                if (res['tradeName'] != null && res['tradeName'].toString().isNotEmpty && _partyNameController.text.trim().isEmpty) {
+                if (res['tradeName'] != null &&
+                    res['tradeName'].toString().isNotEmpty &&
+                    _partyNameController.text.trim().isEmpty) {
                   _partyNameController.text = res['tradeName'].toString();
                 }
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Address & State auto-filled from GSTIN!'), duration: Duration(seconds: 2)),
+                    const SnackBar(
+                      content: Text('Address & State auto-filled from GSTIN!'),
+                      duration: Duration(seconds: 2),
+                    ),
                   );
                 }
               }
@@ -1589,7 +2261,12 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
           },
         ),
         const SizedBox(height: 14),
-        _buildFormField(label: 'Place of Supply', hintText: 'Enter place of supply', controller: _placeOfSupplyController, icon: Icons.map_outlined),
+        _buildFormField(
+          label: 'Place of Supply',
+          hintText: 'Enter place of supply',
+          controller: _placeOfSupplyController,
+          icon: Icons.map_outlined,
+        ),
       ],
     );
   }
@@ -1600,7 +2277,10 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       decoration: BoxDecoration(
         color: JoynColors.primary.withValues(alpha: 0.045),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: JoynColors.primary.withValues(alpha: 0.12), width: 1),
+        border: Border.all(
+          color: JoynColors.primary.withValues(alpha: 0.12),
+          width: 1,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1608,14 +2288,25 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
           Container(
             width: 28,
             height: 28,
-            decoration: BoxDecoration(color: JoynColors.primary.withValues(alpha: 0.10), shape: BoxShape.circle),
-            child: const Icon(Icons.info_outline_rounded, size: 14, color: JoynColors.primary),
+            decoration: BoxDecoration(
+              color: JoynColors.primary.withValues(alpha: 0.10),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.info_outline_rounded,
+              size: 14,
+              color: JoynColors.primary,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               'Parties are people you do business with. Use them for invoices and to keep track of your payables & receivables.',
-              style: JoynTypography.caption.copyWith(fontSize: 12, color: JoynColors.secondaryText, height: 1.5),
+              style: JoynTypography.caption.copyWith(
+                fontSize: 12,
+                color: JoynColors.secondaryText,
+                height: 1.5,
+              ),
             ),
           ),
         ],
@@ -1628,8 +2319,17 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 24, offset: const Offset(0, -8))],
-        borderRadius: const BorderRadius.only(topLeft: Radius.circular(24), topRight: Radius.circular(24)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 24,
+            offset: const Offset(0, -8),
+          ),
+        ],
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -1644,11 +2344,22 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                     onPressed: () => _saveToDatabase(andNew: true),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.black87,
-                      side: BorderSide(color: JoynColors.border.withValues(alpha: 0.9), width: 1.4),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      side: BorderSide(
+                        color: JoynColors.border.withValues(alpha: 0.9),
+                        width: 1.4,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       backgroundColor: Colors.white,
                     ),
-                    child: const Text('Save & New', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'Save & New',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -1677,11 +2388,25 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(_isEditMode ? Icons.check_circle_outline_rounded : Icons.save_outlined, size: 17, color: Colors.white),
+                            Icon(
+                              _isEditMode
+                                  ? Icons.check_circle_outline_rounded
+                                  : Icons.save_outlined,
+                              size: 17,
+                              color: Colors.white,
+                            ),
                             const SizedBox(width: 8),
                             Text(
-                              _isEditMode ? 'Update Party' : (_isOneTimeCustomer ? 'Add Customer' : 'Save Party'),
-                              style: JoynTypography.buttonText.copyWith(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
+                              _isEditMode
+                                  ? 'Update Party'
+                                  : (_isOneTimeCustomer
+                                        ? 'Add Customer'
+                                        : 'Save Party'),
+                              style: JoynTypography.buttonText.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
                             ),
                           ],
                         ),
@@ -1697,25 +2422,52 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     );
   }
 
-  Widget _buildFormField({required String label, required String hintText, required TextEditingController controller, TextInputType keyboardType = TextInputType.text, int maxLines = 1, IconData? icon, ValueChanged<String>? onChanged}) {
+  Widget _buildFormField({
+    required String label,
+    required String hintText,
+    required TextEditingController controller,
+    TextInputType keyboardType = TextInputType.text,
+    int maxLines = 1,
+    IconData? icon,
+    ValueChanged<String>? onChanged,
+    String? errorText,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: JoynTypography.bodyMedium.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: JoynColors.secondaryText, letterSpacing: 0.1)),
+        Text(
+          label,
+          style: JoynTypography.bodyMedium.copyWith(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: JoynColors.secondaryText,
+            letterSpacing: 0.1,
+          ),
+        ),
         const SizedBox(height: 6),
         Container(
           constraints: BoxConstraints(minHeight: maxLines > 1 ? 84 : 54),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: _Premium.hairline(), boxShadow: _Premium.fieldShadow),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: _Premium.hairline(),
+            boxShadow: _Premium.fieldShadow,
+          ),
           child: Row(
-            crossAxisAlignment: maxLines > 1 ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+            crossAxisAlignment: maxLines > 1
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
             children: [
               if (icon != null) ...[
                 Padding(
                   padding: EdgeInsets.only(top: maxLines > 1 ? 12 : 0),
                   child: Container(
                     padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(color: JoynColors.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(9)),
+                    decoration: BoxDecoration(
+                      color: JoynColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                     child: Icon(icon, size: 15, color: JoynColors.primary),
                   ),
                 ),
@@ -1725,30 +2477,67 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                 child: TextField(
                   controller: controller,
                   keyboardType: keyboardType,
+                  onChanged: onChanged,
                   maxLines: maxLines,
                   cursorColor: JoynColors.primary,
-                  style: JoynTypography.bodyLarge.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600),
+                  style: JoynTypography.bodyLarge.copyWith(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                   decoration: InputDecoration(
                     hintText: hintText,
-                    hintStyle: JoynTypography.bodyLarge.copyWith(color: JoynColors.secondaryText.withValues(alpha: 0.5), fontSize: 14, fontWeight: FontWeight.w500),
+                    hintStyle: JoynTypography.bodyLarge.copyWith(
+                      color: JoynColors.secondaryText.withValues(alpha: 0.5),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: maxLines > 1 ? 12 : 0),
+                    contentPadding: EdgeInsets.symmetric(
+                      vertical: maxLines > 1 ? 12 : 0,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
         ),
+        if (errorText != null) ...[
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Text(
+              errorText,
+              style: JoynTypography.bodyMedium.copyWith(
+                color: JoynColors.error,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildDropdownField({required String label, required String value, required VoidCallback onTap, IconData? icon, bool isPlaceholder = false}) {
+  Widget _buildDropdownField({
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+    IconData? icon,
+    bool isPlaceholder = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: JoynTypography.bodyMedium.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: JoynColors.secondaryText, letterSpacing: 0.1)),
+        Text(
+          label,
+          style: JoynTypography.bodyMedium.copyWith(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: JoynColors.secondaryText,
+            letterSpacing: 0.1,
+          ),
+        ),
         const SizedBox(height: 6),
         InkWell(
           onTap: onTap,
@@ -1756,13 +2545,21 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
           child: Container(
             height: 54,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: _Premium.hairline(), boxShadow: _Premium.fieldShadow),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: _Premium.hairline(),
+              boxShadow: _Premium.fieldShadow,
+            ),
             child: Row(
               children: [
                 if (icon != null) ...[
                   Container(
                     padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(color: JoynColors.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(9)),
+                    decoration: BoxDecoration(
+                      color: JoynColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                     child: Icon(icon, size: 15, color: JoynColors.primary),
                   ),
                   const SizedBox(width: 10),
@@ -1774,17 +2571,24 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: JoynTypography.bodyLarge.copyWith(
                       fontSize: 14.5,
-                      fontWeight: isPlaceholder ? FontWeight.w500 : FontWeight.w700,
-                      color: isPlaceholder ? JoynColors.secondaryText.withValues(alpha: 0.6) : Colors.black87,
+                      fontWeight: isPlaceholder
+                          ? FontWeight.w500
+                          : FontWeight.w700,
+                      color: isPlaceholder
+                          ? JoynColors.secondaryText.withValues(alpha: 0.6)
+                          : Colors.black87,
                     ),
                   ),
                 ),
-                const Icon(Icons.keyboard_arrow_down_rounded, color: JoynColors.primary, size: 20),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: JoynColors.primary,
+                  size: 20,
+                ),
               ],
             ),
           ),
         ),
-
       ],
     );
   }

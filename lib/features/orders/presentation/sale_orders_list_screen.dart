@@ -10,6 +10,7 @@ import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/router/route_observer.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/services/analytics_service.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../Invoice/presentation/InvoicePreviewScreen.dart';
 import '../../Invoice/presentation/invoice_pdf_generator.dart';
@@ -90,8 +91,10 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
     ),
   ];
 
-  late final OrderFilters _filters =
-  OrderFilters(_filterDefs, initialActive: {'name'});
+  late final OrderFilters _filters = OrderFilters(
+    _filterDefs,
+    initialActive: {'name'},
+  );
 
   double get _totalAmount =>
       _filteredOrders.fold(0.0, (s, o) => s + o.totalAmount);
@@ -150,14 +153,17 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       });
 
       // Background cloud sync
-      _salesRepository.syncSaleOrdersFromCloud().then((cloudOrders) {
-        if (mounted) {
-          setState(() {
-            _orders = cloudOrders;
-            _applyFilters();
-          });
-        }
-      }).catchError((_) {});
+      _salesRepository
+          .syncSaleOrdersFromCloud()
+          .then((cloudOrders) {
+            if (mounted) {
+              setState(() {
+                _orders = cloudOrders;
+                _applyFilters();
+              });
+            }
+          })
+          .catchError((_) {});
     } catch (e) {
       debugPrint('Error loading orders: $e');
       if (!mounted) return;
@@ -210,9 +216,11 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
         list.sort((a, b) => a.totalAmount.compareTo(b.totalAmount));
         break;
       case _SortOption.customerAsc:
-        list.sort((a, b) => a.customerName
-            .toLowerCase()
-            .compareTo(b.customerName.toLowerCase()));
+        list.sort(
+          (a, b) => a.customerName.toLowerCase().compareTo(
+            b.customerName.toLowerCase(),
+          ),
+        );
         break;
     }
 
@@ -224,7 +232,10 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       final parts = dateStr.split('/');
       if (parts.length == 3) {
         return DateTime(
-            int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
+          int.parse(parts[2]),
+          int.parse(parts[1]),
+          int.parse(parts[0]),
+        );
       }
     } catch (_) {}
     return DateTime.now();
@@ -234,10 +245,8 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
     HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => SaleOrderDetailScreen(
-          order: order,
-          onChanged: _loadOrders,
-        ),
+        builder: (_) =>
+            SaleOrderDetailScreen(order: order, onChanged: _loadOrders),
       ),
     );
     _loadOrders();
@@ -252,11 +261,12 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       if (profile?.pincode.isNotEmpty == true) profile!.pincode,
     ].join(', ');
     final resolvedBusinessName =
-        (profile?.businessName.isNotEmpty == true && profile?.businessName != 'My Business')
-            ? profile!.businessName
-            : (LocalStorageService().businessName.isNotEmpty
-                ? LocalStorageService().businessName
-                : 'JOYN Enterprise');
+        (profile?.businessName.isNotEmpty == true &&
+            profile?.businessName != 'My Business')
+        ? profile!.businessName
+        : (LocalStorageService().businessName.isNotEmpty
+              ? LocalStorageService().businessName
+              : 'JOYN Enterprise');
     final orderItems = order.items
         .map((m) => OrderItemModel.fromJson(Map<String, dynamic>.from(m)))
         .toList();
@@ -295,9 +305,9 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
     HapticFeedback.lightImpact();
     final data = await _buildPreviewData(order);
     if (!mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => InvoicePreviewScreen(data: data)),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => InvoicePreviewScreen(data: data)));
   }
 
   Future<void> _shareOrderPdf(SaleOrderModel order) async {
@@ -313,6 +323,10 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
         text: 'Tax Invoice INV-${order.invoiceNo} from ${data.businessName}',
         subject: 'Tax Invoice INV-${order.invoiceNo}',
       );
+      await AnalyticsService.logInvoiceShared(
+        platform: AnalyticsService.platform,
+        method: 'pdf',
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -327,23 +341,34 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text('Delete Sale?',
-            style: JoynTypography.titleMedium
-                .copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
+        title: Text(
+          'Delete Sale?',
+          style: JoynTypography.titleMedium.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         content: Text(
           'Delete Invoice #${order.invoiceNo} for ${order.customerName}?',
           style: JoynTypography.bodyMedium.copyWith(
-              fontSize: 13.5, color: JoynColors.secondaryText),
+            fontSize: 13.5,
+            color: JoynColors.secondaryText,
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Delete',
-                style: TextStyle(
-                    color: JoynColors.error, fontWeight: FontWeight.w700)),
+            child: Text(
+              'Delete',
+              style: TextStyle(
+                color: JoynColors.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -365,8 +390,9 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
             behavior: SnackBarBehavior.floating,
             backgroundColor: JoynColors.error,
             margin: const EdgeInsets.all(16),
-            shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
           ),
         );
       }
@@ -379,7 +405,8 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       context: context,
       backgroundColor: JoynColors.background,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -389,26 +416,46 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
               width: 44,
               height: 4,
               decoration: BoxDecoration(
-                  color: JoynColors.border,
-                  borderRadius: BorderRadius.circular(3)),
+                color: JoynColors.border,
+                borderRadius: BorderRadius.circular(3),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.all(20),
-              child: Text('Sort By',
-                  style: JoynTypography.titleMedium
-                      .copyWith(fontSize: 18, fontWeight: FontWeight.w800)),
+              child: Text(
+                'Sort By',
+                style: JoynTypography.titleMedium.copyWith(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
             const Divider(height: 1, color: Color(0xFFF1F5F9)),
-            _buildSortTile('Date (Newest First)', Icons.calendar_today_rounded,
-                _SortOption.dateDesc),
-            _buildSortTile('Date (Oldest First)', Icons.calendar_today_rounded,
-                _SortOption.dateAsc),
-            _buildSortTile('Amount (High to Low)',
-                Icons.currency_rupee_rounded, _SortOption.amountHigh),
-            _buildSortTile('Amount (Low to High)',
-                Icons.currency_rupee_rounded, _SortOption.amountLow),
-            _buildSortTile('Customer Name (A-Z)',
-                Icons.sort_by_alpha_rounded, _SortOption.customerAsc),
+            _buildSortTile(
+              'Date (Newest First)',
+              Icons.calendar_today_rounded,
+              _SortOption.dateDesc,
+            ),
+            _buildSortTile(
+              'Date (Oldest First)',
+              Icons.calendar_today_rounded,
+              _SortOption.dateAsc,
+            ),
+            _buildSortTile(
+              'Amount (High to Low)',
+              Icons.currency_rupee_rounded,
+              _SortOption.amountHigh,
+            ),
+            _buildSortTile(
+              'Amount (Low to High)',
+              Icons.currency_rupee_rounded,
+              _SortOption.amountLow,
+            ),
+            _buildSortTile(
+              'Customer Name (A-Z)',
+              Icons.sort_by_alpha_rounded,
+              _SortOption.customerAsc,
+            ),
             const SizedBox(height: 8),
           ],
         ),
@@ -425,9 +472,11 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
           color: selected ? OrderUi.infoSoft : JoynColors.chipBackground,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(icon,
-            size: 18,
-            color: selected ? JoynColors.primary : JoynColors.secondaryText),
+        child: Icon(
+          icon,
+          size: 18,
+          color: selected ? JoynColors.primary : JoynColors.secondaryText,
+        ),
       ),
       title: Text(
         label,
@@ -439,13 +488,13 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       ),
       trailing: selected
           ? Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          gradient: OrderUi.primaryGrad,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(Icons.check, color: Colors.white, size: 14),
-      )
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                gradient: OrderUi.primaryGrad,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.check, color: Colors.white, size: 14),
+            )
           : null,
       onTap: () {
         setState(() {
@@ -462,7 +511,8 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
   Widget build(BuildContext context) {
     final hasFilter = _filters.hasValues;
 
-    final subtitle = '${_filteredOrders.length} invoices  •  '
+    final subtitle =
+        '${_filteredOrders.length} invoices  •  '
         '₹${_totalAmount.toStringAsFixed(0)}'
         '${_totalCredit > 0 ? '  •  ₹${_totalCredit.toStringAsFixed(0)} credit' : ''}';
 
@@ -481,7 +531,7 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   keyboardDismissBehavior:
-                  ScrollViewKeyboardDismissBehavior.onDrag,
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
                     SliverToBoxAdapter(
                       child: OrderListHeader(
@@ -510,7 +560,8 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                         hasScrollBody: false,
                         child: Center(
                           child: CircularProgressIndicator(
-                              color: JoynColors.primary),
+                            color: JoynColors.primary,
+                          ),
                         ),
                       )
                     else if (_filteredOrders.isEmpty)
@@ -528,16 +579,16 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
                         sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                              final order = _filteredOrders[index];
-                              return AnimatedEntry(
-                                delayMs: (index.clamp(0, 6)) * 40,
-                                child: _buildOrderCard(order),
-                              );
-                            },
-                            childCount: _filteredOrders.length,
-                          ),
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final order = _filteredOrders[index];
+                            return AnimatedEntry(
+                              delayMs: (index.clamp(0, 6)) * 40,
+                              child: _buildOrderCard(order),
+                            );
+                          }, childCount: _filteredOrders.length),
                         ),
                       ),
                   ],
@@ -554,7 +605,9 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
   // ==================== Order Card ====================
   Widget _buildOrderCard(SaleOrderModel order) {
     return OrderListCard(
-      title: order.customerName.isEmpty ? 'Walk-in Customer' : order.customerName,
+      title: order.customerName.isEmpty
+          ? 'Walk-in Customer'
+          : order.customerName,
       badge: 'SALE',
       badgeColor: JoynColors.success,
       number: '#${order.invoiceNo}',
@@ -576,9 +629,10 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 24,
-              offset: const Offset(0, -8)),
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 24,
+            offset: const Offset(0, -8),
+          ),
         ],
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(24),
@@ -598,15 +652,15 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
               onPressed: () async {
                 HapticFeedback.lightImpact();
                 await Navigator.of(context).push(
-                  MaterialPageRoute(
-                      builder: (_) => const AddSaleOrderScreen()),
+                  MaterialPageRoute(builder: (_) => const AddSaleOrderScreen()),
                 );
                 _loadOrders();
               },
               style: ElevatedButton.styleFrom(
                 padding: EdgeInsets.zero,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(OrderUi.rMd)),
+                  borderRadius: BorderRadius.circular(OrderUi.rMd),
+                ),
                 elevation: 0,
                 backgroundColor: Colors.transparent,
               ),
@@ -620,8 +674,11 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.add_rounded,
-                          color: Colors.white, size: 20),
+                      const Icon(
+                        Icons.add_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Add Sale',

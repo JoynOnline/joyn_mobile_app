@@ -11,7 +11,9 @@ import '../../../core/widgets/joyn_otp_input.dart';
 import '../providers/auth_provider.dart';
 
 class OtpVerificationScreen extends ConsumerStatefulWidget {
-  const OtpVerificationScreen({super.key});
+  const OtpVerificationScreen({super.key, this.isSignUp = false});
+
+  final bool isSignUp;
 
   @override
   ConsumerState<OtpVerificationScreen> createState() =>
@@ -81,7 +83,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
 
   void _verifyOtp([String? explicitCode]) async {
     if (_isVerifying) return;
-    final otpToVerify = (explicitCode != null && explicitCode.trim().length >= 4)
+    final otpToVerify =
+        (explicitCode != null && explicitCode.trim().length >= 4)
         ? explicitCode.trim().substring(0, 4)
         : _enteredCode.trim();
 
@@ -97,7 +100,9 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
       _enteredCode = otpToVerify;
     });
 
-    final res = await ref.read(authProvider.notifier).verifyOtpApi(otpToVerify);
+    final res = await ref
+        .read(authProvider.notifier)
+        .verifyOtpApi(otpToVerify, isSignUp: widget.isSignUp);
 
     if (mounted) {
       setState(() {
@@ -141,9 +146,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
               // Heading
               Text(
                 'Verify Number',
-                style: JoynTypography.heading.copyWith(
-                  fontSize: 28,
-                ),
+                style: JoynTypography.heading.copyWith(fontSize: 28),
               ),
 
               const SizedBox(height: 8),
@@ -151,9 +154,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
               // Subtitle
               Text(
                 'Enter the 4-digit code sent to\n${authState.phoneNumber}',
-                style: JoynTypography.subtitle.copyWith(
-                  height: 1.4,
-                ),
+                style: JoynTypography.subtitle.copyWith(height: 1.4),
               ),
 
               const SizedBox(height: 36),
@@ -189,7 +190,9 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
                     : TextButton(
                         onPressed: () async {
                           ref.read(authProvider.notifier).startOtpTimer();
-                          await ref.read(authProvider.notifier).sendOtpApi(authState.phoneNumber);
+                          await ref
+                              .read(authProvider.notifier)
+                              .sendOtpApi(authState.phoneNumber);
                         },
                         child: Text(
                           'Resend OTP',

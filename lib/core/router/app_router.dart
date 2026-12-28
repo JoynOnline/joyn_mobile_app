@@ -50,10 +50,7 @@ final GoRouter appRouter = GoRouter(
   observers: [routeObserver], // ✅ ADDED — auto-refresh ke liye
   routes: [
     // --- Splash & Onboarding ---
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const SplashScreen(),
-    ),
+    GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
     GoRoute(
       path: '/onboarding',
       pageBuilder: (context, state) => CustomTransitionPage(
@@ -81,7 +78,9 @@ final GoRouter appRouter = GoRouter(
       path: '/otp',
       pageBuilder: (context, state) => CustomTransitionPage(
         key: state.pageKey,
-        child: const OtpVerificationScreen(),
+        child: OtpVerificationScreen(
+          isSignUp: state.uri.queryParameters['mode'] == 'signup',
+        ),
         transitionsBuilder: _slideTransition,
       ),
     ),
@@ -114,7 +113,8 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/dashboard',
       pageBuilder: (context, state) {
-        final bool autoShowSetup = state.uri.queryParameters['autoShowSetup'] == 'true';
+        final bool autoShowSetup =
+            state.uri.queryParameters['autoShowSetup'] == 'true';
         return CustomTransitionPage(
           key: state.pageKey,
           child: DashboardScreen(autoShowSetup: autoShowSetup),
@@ -138,7 +138,10 @@ final GoRouter appRouter = GoRouter(
         }
         return CustomTransitionPage(
           key: state.pageKey,
-          child: AddSaleOrderScreen(existingOrder: existing, preSelectedParty: preParty),
+          child: AddSaleOrderScreen(
+            existingOrder: existing,
+            preSelectedParty: preParty,
+          ),
           transitionsBuilder: _slideTransition,
         );
       },
@@ -375,17 +378,14 @@ final GoRouter appRouter = GoRouter(
 
 /// Common slide transition from right to left
 Widget _slideTransition(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-    ) {
+  BuildContext context,
+  Animation<double> animation,
+  Animation<double> secondaryAnimation,
+  Widget child,
+) {
   const begin = Offset(1.0, 0.0);
   const end = Offset.zero;
   const curve = Curves.easeInOutCubic;
   final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
-  return SlideTransition(
-    position: animation.drive(tween),
-    child: child,
-  );
+  return SlideTransition(position: animation.drive(tween), child: child);
 }

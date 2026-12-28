@@ -84,7 +84,8 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
     HapticFeedback.lightImpact();
     try {
       final GoogleSignIn googleSignIn = GoogleSignIn(
-        serverClientId: '1031382782366-mg6d7m4nj9uk751i3o33clfcee4mnrr2.apps.googleusercontent.com',
+        serverClientId:
+            '1031382782366-mg6d7m4nj9uk751i3o33clfcee4mnrr2.apps.googleusercontent.com',
         scopes: ['email', 'profile'],
       );
 
@@ -108,11 +109,14 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         ),
       );
 
-      final res = await ref.read(authProvider.notifier).googleLoginApi(
-        email: account.email,
-        displayName: account.displayName,
-        photoUrl: account.photoUrl,
-      );
+      final res = await ref
+          .read(authProvider.notifier)
+          .googleLoginApi(
+            email: account.email,
+            displayName: account.displayName,
+            photoUrl: account.photoUrl,
+            isSignUp: widget.isSignUp,
+          );
 
       if (mounted) {
         if (res['success'] == true) {
@@ -120,7 +124,10 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(res['message']?.toString() ?? 'Google sign in failed. Please try again.'),
+              content: Text(
+                res['message']?.toString() ??
+                    'Google sign in failed. Please try again.',
+              ),
               backgroundColor: JoynColors.error,
               behavior: SnackBarBehavior.floating,
             ),
@@ -147,16 +154,18 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         ..addScope('email')
         ..addScope('name');
 
-      final UserCredential credential =
-          await FirebaseAuth.instance.signInWithProvider(appleProvider);
+      final UserCredential credential = await FirebaseAuth.instance
+          .signInWithProvider(appleProvider);
       final User? appleUser = credential.user;
       if (appleUser == null) return;
 
       final String? idToken = await appleUser.getIdToken();
-      final String resolvedEmail = appleUser.email ??
+      final String resolvedEmail =
+          appleUser.email ??
           credential.additionalUserInfo?.profile?['email']?.toString() ??
           '';
-      final String? resolvedName = appleUser.displayName ??
+      final String? resolvedName =
+          appleUser.displayName ??
           credential.additionalUserInfo?.profile?['name']?.toString();
 
       if (!mounted) return;
@@ -172,7 +181,9 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         ),
       );
 
-      final res = await ref.read(authProvider.notifier).appleLoginApi(
+      final res = await ref
+          .read(authProvider.notifier)
+          .appleLoginApi(
             appleUserId: appleUser.uid,
             email: resolvedEmail.isNotEmpty ? resolvedEmail : null,
             displayName: resolvedName,
@@ -186,7 +197,10 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(res['message']?.toString() ?? 'Apple sign in failed. Please try again.'),
+              content: Text(
+                res['message']?.toString() ??
+                    'Apple sign in failed. Please try again.',
+              ),
               backgroundColor: JoynColors.error,
               behavior: SnackBarBehavior.floating,
             ),
@@ -198,7 +212,9 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
       if (e.code == 'canceled' || e.code == 'web-context-canceled') {
         return;
       }
-      debugPrint('Apple Sign In FirebaseAuthException: ${e.code} - ${e.message}');
+      debugPrint(
+        'Apple Sign In FirebaseAuthException: ${e.code} - ${e.message}',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Apple Sign-In: ${e.message ?? e.code}'),
@@ -238,10 +254,8 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
               const SizedBox(height: 12),
 
               Text(
-                widget.isSignUp ? 'Create Account' : 'Sign in',
-                style: JoynTypography.heading.copyWith(
-                  fontSize: 28,
-                ),
+                widget.isSignUp ? 'Create Your Account' : 'Sign in',
+                style: JoynTypography.heading.copyWith(fontSize: 28),
               ),
 
               const SizedBox(height: 8),
@@ -274,7 +288,9 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                   if (rawPhone.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Please enter your 10-digit mobile number'),
+                        content: Text(
+                          'Please enter your 10-digit mobile number',
+                        ),
                         behavior: SnackBarBehavior.floating,
                       ),
                     );
@@ -283,22 +299,34 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                   setState(() => _isSendingOtp = true);
                   try {
                     var cleanPhone = rawPhone.replaceAll(RegExp(r'\D'), '');
-                    if (cleanPhone.length == 12 && cleanPhone.startsWith('91')) {
+                    if (cleanPhone.length == 12 &&
+                        cleanPhone.startsWith('91')) {
                       cleanPhone = cleanPhone.substring(2);
-                    } else if (cleanPhone.length == 11 && (cleanPhone.startsWith('0') || cleanPhone.startsWith('1'))) {
+                    } else if (cleanPhone.length == 11 &&
+                        (cleanPhone.startsWith('0') ||
+                            cleanPhone.startsWith('1'))) {
                       cleanPhone = cleanPhone.substring(1);
                     } else if (cleanPhone.length > 10) {
                       cleanPhone = cleanPhone.substring(cleanPhone.length - 10);
                     }
-                    final fullPhone = cleanPhone.length == 10 ? '+91 $cleanPhone' : rawPhone;
-                    final res = await ref.read(authProvider.notifier).sendOtpApi(fullPhone);
+                    final fullPhone = cleanPhone.length == 10
+                        ? '+91 $cleanPhone'
+                        : rawPhone;
+                    final res = await ref
+                        .read(authProvider.notifier)
+                        .sendOtpApi(fullPhone);
                     if (!mounted) return;
                     if (res['success'] == true) {
-                      context.push('/otp');
+                      context.push(
+                        '/otp?mode=${widget.isSignUp ? 'signup' : 'login'}',
+                      );
                     } else {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(res['message']?.toString() ?? 'Failed to send OTP. Please try again.'),
+                          content: Text(
+                            res['message']?.toString() ??
+                                'Failed to send OTP. Please try again.',
+                          ),
                           backgroundColor: JoynColors.error,
                           behavior: SnackBarBehavior.floating,
                         ),
@@ -348,7 +376,9 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                 const SizedBox(height: 12),
 
                 JoynButton(
-                  text: widget.isSignUp ? 'Sign up with Apple' : 'Continue with Apple',
+                  text: widget.isSignUp
+                      ? 'Sign up with Apple'
+                      : 'Continue with Apple',
                   variant: JoynButtonVariant.outlined,
                   leadingIcon: const Icon(
                     Icons.apple_rounded,
@@ -372,7 +402,9 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                         height: 1.4,
                       ),
                       children: [
-                        const TextSpan(text: 'By continuing you agree to our\n'),
+                        const TextSpan(
+                          text: 'By continuing you agree to our\n',
+                        ),
                         TextSpan(
                           text: 'Terms of Service',
                           recognizer: _termsRecognizer,
@@ -416,10 +448,7 @@ class _GoogleIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        size: Size(size, size),
-        painter: _GoogleIconPainter(),
-      ),
+      child: CustomPaint(size: Size(size, size), painter: _GoogleIconPainter()),
     );
   }
 }
@@ -431,7 +460,9 @@ class _GoogleIconPainter extends CustomPainter {
     canvas.scale(scale, scale);
 
     // Official 48x48 Google 'G' geometry
-    final paintBlue = Paint()..color = const Color(0xFF4285F4)..style = PaintingStyle.fill;
+    final paintBlue = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..style = PaintingStyle.fill;
     final pathBlue = Path()
       ..moveTo(46.98, 24.55)
       ..cubicTo(46.98, 22.88, 46.83, 21.28, 46.55, 19.74)
@@ -445,7 +476,9 @@ class _GoogleIconPainter extends CustomPainter {
       ..close();
     canvas.drawPath(pathBlue, paintBlue);
 
-    final paintGreen = Paint()..color = const Color(0xFF34A853)..style = PaintingStyle.fill;
+    final paintGreen = Paint()
+      ..color = const Color(0xFF34A853)
+      ..style = PaintingStyle.fill;
     final pathGreen = Path()
       ..moveTo(24, 48)
       ..cubicTo(30.48, 48, 35.91, 45.85, 39.9, 42.24)
@@ -458,7 +491,9 @@ class _GoogleIconPainter extends CustomPainter {
       ..close();
     canvas.drawPath(pathGreen, paintGreen);
 
-    final paintYellow = Paint()..color = const Color(0xFFFBBC05)..style = PaintingStyle.fill;
+    final paintYellow = Paint()
+      ..color = const Color(0xFFFBBC05)
+      ..style = PaintingStyle.fill;
     final pathYellow = Path()
       ..moveTo(10.57, 28.62)
       ..cubicTo(10.09, 27.18, 9.82, 25.62, 9.82, 24)
@@ -471,7 +506,9 @@ class _GoogleIconPainter extends CustomPainter {
       ..close();
     canvas.drawPath(pathYellow, paintYellow);
 
-    final paintRed = Paint()..color = const Color(0xFFEA4335)..style = PaintingStyle.fill;
+    final paintRed = Paint()
+      ..color = const Color(0xFFEA4335)
+      ..style = PaintingStyle.fill;
     final pathRed = Path()
       ..moveTo(24, 9.47)
       ..cubicTo(27.52, 9.47, 30.68, 10.68, 33.17, 13.06)

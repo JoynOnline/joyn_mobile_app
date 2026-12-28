@@ -50,19 +50,13 @@ class _Premium {
   static LinearGradient gradient(Color color) => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      color,
-      Color.lerp(color, Colors.black, 0.18) ?? color,
-    ],
+    colors: [color, Color.lerp(color, Colors.black, 0.18) ?? color],
   );
 
   static LinearGradient surfaceGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Colors.white,
-      JoynColors.background,
-    ],
+    colors: [Colors.white, JoynColors.background],
   );
 }
 
@@ -85,9 +79,15 @@ class _CompanySelectionScreenState
   }
 
   Future<void> _handleExistingCompanySelect(
-      BuildContext context, WidgetRef ref, String companyName, [UserBusinessModel? business]) async {
+    BuildContext context,
+    WidgetRef ref,
+    String companyName, [
+    UserBusinessModel? business,
+  ]) async {
     HapticFeedback.selectionClick();
-    if (business != null && !business.isOwner && business.inviteStatus == 'pending') {
+    if (business != null &&
+        !business.isOwner &&
+        business.inviteStatus == 'pending') {
       _showInvitationResponseDialog(context, ref, business);
       return;
     }
@@ -98,10 +98,15 @@ class _CompanySelectionScreenState
   }
 
   Future<void> _showInvitationResponseDialog(
-      BuildContext context, WidgetRef ref, UserBusinessModel business) async {
+    BuildContext context,
+    WidgetRef ref,
+    UserBusinessModel business,
+  ) async {
     final teamMemberId = business.teamMemberId;
     if (teamMemberId == null || teamMemberId.isEmpty) {
-      await ref.read(authProvider.notifier).selectCompany(business.businessName, business);
+      await ref
+          .read(authProvider.notifier)
+          .selectCompany(business.businessName, business);
       if (context.mounted) {
         context.go('/dashboard');
       }
@@ -115,14 +120,21 @@ class _CompanySelectionScreenState
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: Text(
             'Business Invitation',
-            style: JoynTypography.titleMedium.copyWith(fontWeight: FontWeight.w800),
+            style: JoynTypography.titleMedium.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: Text(
             'You have been invited to join "${business.businessName}" as ${business.userRole}. Would you like to accept or reject this invitation?',
-            style: JoynTypography.bodyMedium.copyWith(color: JoynColors.secondaryText, height: 1.4),
+            style: JoynTypography.bodyMedium.copyWith(
+              color: JoynColors.secondaryText,
+              height: 1.4,
+            ),
           ),
           actions: [
             TextButton(
@@ -135,14 +147,17 @@ class _CompanySelectionScreenState
                         action: 'reject',
                       );
                       if (ctx.mounted) Navigator.pop(ctx);
-                      await ref.read(authProvider.notifier).fetchUserBusinessesApi();
+                      await ref
+                          .read(authProvider.notifier)
+                          .fetchUserBusinessesApi();
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
                               res['success'] == true
                                   ? 'Invitation rejected.'
-                                  : (res['message']?.toString() ?? 'Failed to reject invitation.'),
+                                  : (res['message']?.toString() ??
+                                        'Failed to reject invitation.'),
                             ),
                             backgroundColor: JoynColors.error,
                             behavior: SnackBarBehavior.floating,
@@ -152,7 +167,10 @@ class _CompanySelectionScreenState
                     },
               child: Text(
                 'Reject',
-                style: TextStyle(color: JoynColors.error, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  color: JoynColors.error,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             ElevatedButton(
@@ -166,15 +184,22 @@ class _CompanySelectionScreenState
                       );
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (res['success'] == true) {
-                        await ref.read(authProvider.notifier).fetchUserBusinessesApi();
-                        await ref.read(authProvider.notifier).selectCompany(business.businessName, business);
+                        await ref
+                            .read(authProvider.notifier)
+                            .fetchUserBusinessesApi();
+                        await ref
+                            .read(authProvider.notifier)
+                            .selectCompany(business.businessName, business);
                         if (context.mounted) {
                           context.go('/dashboard');
                         }
                       } else if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(res['message']?.toString() ?? 'Failed to accept invitation.'),
+                            content: Text(
+                              res['message']?.toString() ??
+                                  'Failed to accept invitation.',
+                            ),
                             backgroundColor: JoynColors.error,
                             behavior: SnackBarBehavior.floating,
                           ),
@@ -190,9 +215,15 @@ class _CompanySelectionScreenState
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
-                  : const Text('Accept', style: TextStyle(fontWeight: FontWeight.w800)),
+                  : const Text(
+                      'Accept',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
             ),
           ],
         ),
@@ -215,7 +246,8 @@ class _CompanySelectionScreenState
     final authState = ref.watch(authProvider);
     final userBusinesses = authState.userBusinesses;
     final fallbackBusinesses = authState.createdBusinesses;
-    final bool hasBusinesses = userBusinesses.isNotEmpty || fallbackBusinesses.isNotEmpty;
+    final bool hasBusinesses =
+        userBusinesses.isNotEmpty || fallbackBusinesses.isNotEmpty;
 
     return Scaffold(
       backgroundColor: JoynColors.background,
@@ -257,7 +289,6 @@ class _CompanySelectionScreenState
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
                 children: [
-
                   Row(
                     children: [
                       Container(
@@ -281,7 +312,7 @@ class _CompanySelectionScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Select Company',
+                              'Select Your Company',
                               style: JoynTypography.titleMedium.copyWith(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w800,
@@ -343,10 +374,7 @@ class _CompanySelectionScreenState
                     Row(
                       children: [
                         Expanded(
-                          child: Container(
-                            height: 1,
-                            color: JoynColors.border,
-                          ),
+                          child: Container(height: 1, color: JoynColors.border),
                         ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -361,10 +389,7 @@ class _CompanySelectionScreenState
                           ),
                         ),
                         Expanded(
-                          child: Container(
-                            height: 1,
-                            color: JoynColors.border,
-                          ),
+                          child: Container(height: 1, color: JoynColors.border),
                         ),
                       ],
                     ),
@@ -380,10 +405,7 @@ class _CompanySelectionScreenState
                     const SizedBox(height: 16),
                   ],
 
-                  _buildCreateNewBusinessCard(
-                    context: context,
-                    ref: ref,
-                  ),
+                  _buildCreateNewBusinessCard(context: context, ref: ref),
                 ],
               ),
             ),
@@ -392,7 +414,6 @@ class _CompanySelectionScreenState
       ),
     );
   }
-
 
   Widget _buildSectionHeader(int number, String title, IconData icon) {
     return Column(
@@ -454,8 +475,6 @@ class _CompanySelectionScreenState
     );
   }
 
-
-
   Widget _buildUserBusinessCard({
     required BuildContext context,
     required WidgetRef ref,
@@ -466,10 +485,7 @@ class _CompanySelectionScreenState
       decoration: BoxDecoration(
         gradient: _Premium.surfaceGradient,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: JoynColors.border,
-          width: 1.2,
-        ),
+        border: Border.all(color: JoynColors.border, width: 1.2),
         boxShadow: _Premium.cardShadow,
       ),
       child: Material(
@@ -478,7 +494,12 @@ class _CompanySelectionScreenState
           borderRadius: BorderRadius.circular(20),
           onTap: () {
             HapticFeedback.lightImpact();
-            _handleExistingCompanySelect(context, ref, business.businessName, business);
+            _handleExistingCompanySelect(
+              context,
+              ref,
+              business.businessName,
+              business,
+            );
           },
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -511,7 +532,9 @@ class _CompanySelectionScreenState
                     style: JoynTypography.titleMedium.copyWith(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: isOwner ? JoynColors.primary : const Color(0xFF1D4ED8),
+                      color: isOwner
+                          ? JoynColors.primary
+                          : const Color(0xFF1D4ED8),
                     ),
                   ),
                 ),
@@ -542,8 +565,8 @@ class _CompanySelectionScreenState
                               color: isOwner
                                   ? const Color(0xFFDCFCE7)
                                   : (business.inviteStatus == 'pending'
-                                      ? const Color(0xFFFEF3C7)
-                                      : const Color(0xFFDBEAFE)),
+                                        ? const Color(0xFFFEF3C7)
+                                        : const Color(0xFFDBEAFE)),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Row(
@@ -553,30 +576,30 @@ class _CompanySelectionScreenState
                                   isOwner
                                       ? Icons.verified_user_rounded
                                       : (business.inviteStatus == 'pending'
-                                          ? Icons.mark_email_unread_outlined
-                                          : Icons.badge_outlined),
+                                            ? Icons.mark_email_unread_outlined
+                                            : Icons.badge_outlined),
                                   size: 11,
                                   color: isOwner
                                       ? const Color(0xFF166534)
                                       : (business.inviteStatus == 'pending'
-                                          ? const Color(0xFF92400E)
-                                          : const Color(0xFF1D4ED8)),
+                                            ? const Color(0xFF92400E)
+                                            : const Color(0xFF1D4ED8)),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   isOwner
                                       ? 'Owner'
                                       : (business.inviteStatus == 'pending'
-                                          ? 'Invited • Tap to Accept/Reject'
-                                          : 'Staff • ${business.userRole}'),
+                                            ? 'Invited • Tap to Accept/Reject'
+                                            : 'Staff • ${business.userRole}'),
                                   style: JoynTypography.caption.copyWith(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
                                     color: isOwner
                                         ? const Color(0xFF166534)
                                         : (business.inviteStatus == 'pending'
-                                            ? const Color(0xFF92400E)
-                                            : const Color(0xFF1D4ED8)),
+                                              ? const Color(0xFF92400E)
+                                              : const Color(0xFF1D4ED8)),
                                   ),
                                 ),
                               ],
@@ -631,10 +654,7 @@ class _CompanySelectionScreenState
       decoration: BoxDecoration(
         gradient: _Premium.surfaceGradient,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: JoynColors.border,
-          width: 1.2,
-        ),
+        border: Border.all(color: JoynColors.border, width: 1.2),
         boxShadow: _Premium.cardShadow,
       ),
       child: Material(
@@ -665,9 +685,7 @@ class _CompanySelectionScreenState
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    companyName.isNotEmpty
-                        ? companyName[0].toUpperCase()
-                        : '?',
+                    companyName.isNotEmpty ? companyName[0].toUpperCase() : '?',
                     style: JoynTypography.titleMedium.copyWith(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -732,7 +750,6 @@ class _CompanySelectionScreenState
       ),
     );
   }
-
 
   Widget _buildCreateNewBusinessCard({
     required BuildContext context,

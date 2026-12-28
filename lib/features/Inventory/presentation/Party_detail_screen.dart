@@ -376,6 +376,12 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     setState(() => _isLoading = true);
 
     try {
+      // Sync remote orders before reading the party's local activity.
+      await Future.wait([
+        _salesRepository.syncSaleOrdersFromCloud(),
+        _salesRepository.syncPurchaseOrdersFromCloud(),
+      ]);
+
       final results = await Future.wait([
         _salesRepository.getSaleOrdersForParty(_party.id, _party.name),
         _salesRepository.getPurchaseOrdersForParty(_party.id, _party.name),

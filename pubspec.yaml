@@ -2,7 +2,7 @@ name: joyn
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+publish_to: "none" # Remove this line if you wish to publish to pub.dev
 
 # The following defines the version and build number for your application.
 # A version number is three numbers separated by dots, like 1.2.43
@@ -61,6 +61,7 @@ dependencies:
   qr: ^3.0.2
   barcode: ^2.2.9
   google_sign_in: ^6.2.2
+  firebase_analytics: ^11.6.0
   in_app_update: ^5.0.0
   upgrader: ^13.8.0
 
@@ -80,7 +81,6 @@ flutter_launcher_icons:
   min_sdk_android: 21
 
 flutter:
-
   uses-material-design: true
 
   assets:
@@ -91,7 +91,6 @@ flutter:
 #    - assets/shop.png
 #    - assets/bell.png
     - assets/avatars/
-
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
