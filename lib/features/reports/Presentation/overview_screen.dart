@@ -335,54 +335,66 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Text(
-                  _updatedTimeString,
-                  style: const TextStyle(
-                    color: Color(0xFF71717A),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _updatedTimeString,
+                    style: const TextStyle(
+                      color: Color(0xFF71717A),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Refresh overview',
+                    icon: const Icon(Icons.sync_rounded, size: 22),
+                    onPressed: _loadData,
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF18181B),
+                      minimumSize: const Size.square(48),
+                      shape: const CircleBorder(),
+                    ),
+                  ),
+                ],
+              ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AddSaleOrderScreen()),
+                  ).then((_) => _loadData());
+                },
+                icon: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
+                label: const Text(
+                  'New sale',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF71717A)),
-                  onPressed: _loadData,
-                  constraints: const BoxConstraints(),
-                  padding: const EdgeInsets.all(4),
-                ),
-              ],
-            ),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AddSaleOrderScreen()),
-                ).then((_) => _loadData());
-              },
-              icon: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
-              label: const Text(
-                'New sale',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFB3392E),
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
                 ),
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFB3392E),
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
