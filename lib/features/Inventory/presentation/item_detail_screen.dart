@@ -495,7 +495,6 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 icon: Icons.inventory_2_outlined,
                 accentColor: _stockColor,
                 children: [
-                  _buildDetailRow('Quantity', '${_item.qty} ${_item.unit}'),
                   _buildDetailRow('Stock', '${_item.stock} ${_item.unit}'),
                   _buildDetailRow('Location',
                       _item.location.isEmpty ? 'Not Set' : _item.location),

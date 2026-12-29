@@ -2372,7 +2372,6 @@ class _ManageInventoryScreenState extends State<ManageInventoryScreen> {
                           ),
                         _buildDetailSection(
                             'Stock Information', Icons.inventory_2_outlined, [
-                          _buildDetailRow('Quantity', '${item.qty} ${item.unit}'),
                           _buildDetailRow('Stock', '${item.stock} ${item.unit}'),
                           _buildDetailRow(
                               'Location',

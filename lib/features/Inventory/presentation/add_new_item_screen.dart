@@ -1269,7 +1269,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
 
     _itemNameController.text = item.name;
     _skuController.text = item.sku;
-    _qtyController.text = item.qty.toString();
+    _qtyController.text = item.stock.toString();
     _hsnSacController.text = item.hsnSac;
     _buyingPriceController.text = item.purchasePrice.toString();
     _sellingPriceController.text = item.sellingPrice.toString();
@@ -3207,7 +3207,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       children: [
         Expanded(
           child: _buildCompactTextField(
-            label: 'Qty',
+            label: 'Stock',
             hintText: '0',
             controller: _qtyController,
             keyboardType: TextInputType.number,
