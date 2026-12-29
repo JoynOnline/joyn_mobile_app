@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -1017,16 +1018,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
       await _salesRepository.deleteParty(party.id);
       _loadParties();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Party deleted successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14)),
-          ),
-        );
+        ToastService.show('Party deleted successfully!', success: true);
       }
     }
   }
@@ -3008,14 +3000,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
 
   Future<void> _pickPartyThen(void Function(PartyModel party) onPicked) async {
     if (_parties.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('No parties available. Add a party first.'),
-          behavior: SnackBarBehavior.floating,
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      ToastService.show('No parties available. Add a party first.');
       return;
     }
 

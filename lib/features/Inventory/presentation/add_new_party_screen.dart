@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -382,12 +383,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   }
 
   void _addPartyThroughContacts() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Contacts picker not wired up yet'),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      'Contacts picker not wired up yet',
+      color: ToastService.info,
     );
   }
 
@@ -491,15 +489,7 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open camera: $e'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        ToastService.show('Could not open camera: $e');
       }
     }
   }
@@ -521,15 +511,7 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open gallery: $e'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        ToastService.show('Could not open gallery: $e');
       }
     }
   }
@@ -1459,19 +1441,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _isEditMode
-              ? 'Party updated successfully!'
-              : (_isOneTimeCustomer
-                    ? 'Customer added for this bill!'
-                    : 'Party saved successfully!'),
-        ),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      _isEditMode ? 'Party updated successfully!' : (_isOneTimeCustomer ? 'Customer added for this bill!' : 'Party saved successfully!'),
+      success: true,
     );
 
     if (andNew) {
@@ -2249,11 +2221,10 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                   _partyNameController.text = res['tradeName'].toString();
                 }
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Address & State auto-filled from GSTIN!'),
-                      duration: Duration(seconds: 2),
-                    ),
+                  ToastService.show(
+                    'Address & State auto-filled from GSTIN!',
+                    success: true,
+                    duration: const Duration(seconds: 2),
                   );
                 }
               }

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -101,12 +102,10 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Signing in with ${account.email}...'),
-          duration: const Duration(milliseconds: 1500),
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        'Signing in with ${account.email}...',
+        color: ToastService.info,
+        duration: const Duration(milliseconds: 1500),
       );
 
       final res = await ref
@@ -122,28 +121,15 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         if (res['success'] == true) {
           context.go('/company-selection');
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                res['message']?.toString() ??
-                    'Google sign in failed. Please try again.',
-              ),
-              backgroundColor: JoynColors.error,
-              behavior: SnackBarBehavior.floating,
-            ),
+          ToastService.show(
+            res['message']?.toString() ?? 'Google sign in failed. Please try again.',
           );
         }
       }
     } catch (e) {
       if (!mounted) return;
       debugPrint('Google Sign In Error: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Google Sign-In: ${e.toString()}'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      ToastService.show('Google Sign-In: ${e.toString()}');
     }
   }
 
@@ -169,16 +155,10 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
           credential.additionalUserInfo?.profile?['name']?.toString();
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            resolvedEmail.isNotEmpty
-                ? '${widget.isSignUp ? 'Creating account' : 'Signing in'} with $resolvedEmail...'
-                : '${widget.isSignUp ? 'Creating account' : 'Signing in'} with Apple...',
-          ),
-          duration: const Duration(milliseconds: 1500),
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        resolvedEmail.isNotEmpty ? '${widget.isSignUp ? 'Creating account' : 'Signing in'} with $resolvedEmail...' : '${widget.isSignUp ? 'Creating account' : 'Signing in'} with Apple...',
+        color: ToastService.info,
+        duration: const Duration(milliseconds: 1500),
       );
 
       final res = await ref
@@ -195,15 +175,8 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         if (res['success'] == true) {
           context.go('/company-selection');
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                res['message']?.toString() ??
-                    'Apple sign in failed. Please try again.',
-              ),
-              backgroundColor: JoynColors.error,
-              behavior: SnackBarBehavior.floating,
-            ),
+          ToastService.show(
+            res['message']?.toString() ?? 'Apple sign in failed. Please try again.',
           );
         }
       }
@@ -212,26 +185,12 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
       if (e.code == 'canceled' || e.code == 'web-context-canceled') {
         return;
       }
-      debugPrint(
-        'Apple Sign In FirebaseAuthException: ${e.code} - ${e.message}',
-      );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Apple Sign-In: ${e.message ?? e.code}'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      debugPrint('Apple Sign In FirebaseAuthException: ${e.code} - ${e.message}');
+      ToastService.show('Apple Sign-In: ${e.message ?? e.code}');
     } catch (e) {
       if (!mounted) return;
       debugPrint('Apple Sign In Error: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Apple Sign-In: ${e.toString()}'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      ToastService.show('Apple Sign-In: ${e.toString()}');
     }
   }
 
@@ -286,13 +245,8 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                   if (_isSendingOtp) return;
                   final rawPhone = _phoneController.text.trim();
                   if (rawPhone.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Please enter your 10-digit mobile number',
-                        ),
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    ToastService.show(
+                      'Please enter your 10-digit mobile number',
                     );
                     return;
                   }
@@ -321,15 +275,8 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                         '/otp?mode=${widget.isSignUp ? 'signup' : 'login'}',
                       );
                     } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            res['message']?.toString() ??
-                                'Failed to send OTP. Please try again.',
-                          ),
-                          backgroundColor: JoynColors.error,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      ToastService.show(
+                        res['message']?.toString() ?? 'Failed to send OTP. Please try again.',
                       );
                     }
                   } finally {

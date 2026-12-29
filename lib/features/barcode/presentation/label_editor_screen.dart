@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -815,7 +816,7 @@ class _MyLabelsScreenState extends State<MyLabelsScreen> {
       await LabelStorageService.rename(label.id, newName);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Renamed'), behavior: SnackBarBehavior.floating, backgroundColor: JoynColors.primary));
+        ToastService.show('Renamed', success: true);
       }
     }
   }
@@ -840,7 +841,7 @@ class _MyLabelsScreenState extends State<MyLabelsScreen> {
       await LabelStorageService.delete(label.id);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Deleted'), behavior: SnackBarBehavior.floating, backgroundColor: Colors.redAccent));
+        ToastService.show('Deleted', success: true);
       }
     }
   }
@@ -849,7 +850,7 @@ class _MyLabelsScreenState extends State<MyLabelsScreen> {
     await LabelStorageService.duplicate(label.id);
     await _load();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Duplicated'), behavior: SnackBarBehavior.floating, backgroundColor: JoynColors.primary));
+      ToastService.show('Duplicated', success: true);
     }
   }
 
@@ -1450,30 +1451,24 @@ class _LabelEditorScreenState extends State<LabelEditorScreen> {
       );
       if (mounted) {
         setState(() => _activeLabelId = newId);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Label saved'), behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.primary,
-        ));
+        ToastService.show('Label saved', success: true);
       }
     } catch (e, st) {
       debugPrint('Save failed: $e\n$st');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Save failed: $e'), behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.red,
-        ));
+        ToastService.show('Save failed: $e');
       }
     } finally { if (mounted) setState(() => _isBusy = false); }
   }
 
   Future<void> _duplicateLabel() async {
     if (_activeLabelId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pehle label save karein'), behavior: SnackBarBehavior.floating));
+      ToastService.show('Pehle label save karein');
       return;
     }
     await LabelStorageService.duplicate(_activeLabelId!);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Label duplicate ho gaya'), behavior: SnackBarBehavior.floating, backgroundColor: JoynColors.primary));
+      ToastService.show('Label duplicate ho gaya', success: true);
     }
   }
 
@@ -1515,7 +1510,11 @@ class _LabelEditorScreenState extends State<LabelEditorScreen> {
     if (_selected == null) return;
     _clipboard = _selected!.deepClone(newId: _nextId());
     HapticFeedback.selectionClick();
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied to clipboard'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 1)));
+    ToastService.show(
+      'Copied to clipboard',
+      color: ToastService.info,
+      duration: const Duration(seconds: 1),
+    );
   }
 
   void _pasteElement() {
@@ -1761,9 +1760,16 @@ class _LabelEditorScreenState extends State<LabelEditorScreen> {
                                     _pushHistory();
                                     setState(() => _selected!.colorValue = c.toARGB32());
                                     HapticFeedback.selectionClick();
-                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Applied to selected element'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 1), backgroundColor: JoynColors.primary));
+                                    ToastService.show(
+                                      'Applied to selected element',
+                                      success: true,
+                                      duration: const Duration(seconds: 1),
+                                    );
                                   } else {
-                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select an element first'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 1)));
+                                    ToastService.show(
+                                      'Select an element first',
+                                      duration: const Duration(seconds: 1),
+                                    );
                                   }
                                 },
                                 child: Container(margin: const EdgeInsets.symmetric(horizontal: 4), height: 48, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.grey.shade300))),
@@ -3562,8 +3568,7 @@ class _LabelEditorScreenState extends State<LabelEditorScreen> {
                   onPressed: () {
                     final parsed = _parseCsv(textCtrl.text);
                     if (parsed.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('No valid data found')));
+                      ToastService.show('No valid data found');
                       return;
                     }
                     Navigator.pop(ctx);
@@ -4112,7 +4117,10 @@ class _LabelEditorScreenState extends State<LabelEditorScreen> {
       child: GestureDetector(
         onTap: () {
           if (el.locked) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Element is locked'), behavior: SnackBarBehavior.floating, duration: Duration(seconds: 1)));
+            ToastService.show(
+              'Element is locked',
+              duration: const Duration(seconds: 1),
+            );
             setState(() => _selectedId = el.id);
             return;
           }

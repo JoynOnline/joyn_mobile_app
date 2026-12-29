@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -545,13 +546,10 @@ class _BusinessProfileScreenState
         });
 
         if (tradeName.isNotEmpty || legalName.isNotEmpty || address.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('GST details auto-filled from GSTIN!'),
-              backgroundColor: Colors.green,
-              behavior: SnackBarBehavior.floating,
-              duration: Duration(seconds: 2),
-            ),
+          ToastService.show(
+            'GST details auto-filled from GSTIN!',
+            success: true,
+            duration: const Duration(seconds: 2),
           );
         }
       }
@@ -791,16 +789,8 @@ class _BusinessProfileScreenState
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            source == ImageSource.camera
-                ? 'Unable to open camera.'
-                : 'Unable to open gallery.',
-          ),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        source == ImageSource.camera ? 'Unable to open camera.' : 'Unable to open gallery.',
       );
     }
   }
@@ -856,14 +846,10 @@ class _BusinessProfileScreenState
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Digital Business Card ready to share!'),
-          backgroundColor: const Color(0xFF0284C7),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
+      ToastService.show(
+        'Digital Business Card ready to share!',
+        success: true,
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -924,14 +910,10 @@ class _BusinessProfileScreenState
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Business Profile saved successfully!'),
-        backgroundColor: JoynColors.primary,
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      'Business Profile saved successfully!',
+      success: true,
+      duration: const Duration(seconds: 2),
     );
 
     context.pop();
@@ -977,13 +959,10 @@ class _BusinessProfileScreenState
         final msg = isSent
             ? 'Team member added & WhatsApp invite sent successfully!'
             : 'Team member added, but WhatsApp invite failed: ${whatsappResult?['message'] ?? 'Template pending/error'}';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(msg),
-            backgroundColor: isSent ? JoynColors.success : Colors.orange.shade800,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 4),
-          ),
+        ToastService.show(
+          msg,
+          success: isSent,
+          duration: const Duration(seconds: 4),
         );
       }
     }
@@ -3054,8 +3033,10 @@ class _BusinessProfileScreenState
       _categories.remove(_selectedCategory);
       _selectedCategory = _categories.first;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Category deleted'), duration: Duration(seconds: 1)),
+    ToastService.show(
+      'Category deleted',
+      success: true,
+      duration: const Duration(seconds: 1),
     );
   }
 
@@ -3199,12 +3180,9 @@ class _BusinessProfileScreenState
         },
         onSuccess: () {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('"$businessName" deleted permanently.'),
-              backgroundColor: JoynColors.success,
-              behavior: SnackBarBehavior.floating,
-            ),
+          ToastService.show(
+            '"$businessName" deleted permanently.',
+            success: true,
           );
           context.go('/company-selection');
         },

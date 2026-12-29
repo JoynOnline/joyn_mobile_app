@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1404,26 +1405,10 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     HapticFeedback.lightImpact();
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              color: Colors.white,
-              size: 18,
-            ),
-            const SizedBox(width: 10),
-            Text('$label copied'),
-          ],
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        elevation: 6,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
+    ToastService.show(
+      '$label copied',
+      color: ToastService.info,
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -1534,34 +1519,15 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
           _selectedLocation = existing ?? savedName;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(existing == null
-                ? 'Location "$savedName" added'
-                : 'Location "$existing" already exists'),
-            backgroundColor: JoynColors.primary,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 1),
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
+        ToastService.show(
+          existing == null ? 'Location "$savedName" added' : 'Location "$existing" already exists',
+          success: existing == null,
+          duration: const Duration(seconds: 1),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not add location: $e'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Could not add location: $e');
     } finally {
       controller.dispose();
       focusNode.dispose();
@@ -1718,32 +1684,15 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
           _selectedCategory = result;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Category "$result" added'),
-            backgroundColor: JoynColors.primary,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 1),
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
+        ToastService.show(
+          'Category "$result" added',
+          success: true,
+          duration: const Duration(seconds: 1),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not add category: $e'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Could not add category: $e');
     } finally {
       controller.dispose();
       focusNode.dispose();
@@ -2361,20 +2310,8 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            source == ImageSource.camera
-                ? 'Unable to open camera.'
-                : 'Unable to open gallery.',
-          ),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
+      ToastService.show(
+        source == ImageSource.camera ? 'Unable to open camera.' : 'Unable to open gallery.',
       );
     }
   }
@@ -2571,17 +2508,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
 
   Future<void> _saveToDatabase() async {
     if (_itemNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Item Name is required'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Item Name is required');
       return;
     }
 
@@ -2687,17 +2614,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       if (!mounted) return;
       setState(() => _isSaving = false);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save item: $e'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Failed to save item: $e');
     }
   }
 

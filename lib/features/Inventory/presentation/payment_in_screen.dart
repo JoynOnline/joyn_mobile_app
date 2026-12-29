@@ -7,6 +7,7 @@
 // Persists to the local sqlite `payments` table via SalesRepository.
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
@@ -155,7 +156,7 @@ class _PaymentInScreenState extends State<PaymentInScreen> {
 
   Future<void> _save({bool andNew = false}) async {
     if (_receivedAmount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a received amount')));
+      ToastService.show('Enter a received amount');
       return;
     }
 
@@ -174,13 +175,9 @@ class _PaymentInScreenState extends State<PaymentInScreen> {
     await _salesRepository.insertPayment(payment);
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_effectiveIsPaymentOut ? 'Payment Out saved!' : 'Payment saved!'),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      _effectiveIsPaymentOut ? 'Payment Out saved!' : 'Payment saved!',
+      success: true,
     );
 
     if (andNew) {

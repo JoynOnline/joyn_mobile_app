@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
-import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../Inventory/presentation/scan_code_screen.dart';
 import '../models/sales_models.dart';
@@ -65,14 +65,6 @@ class BarcodeService {
 
   // Show message if item not found
   void showItemNotFound(BuildContext context, String barcode) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('No item found for barcode "$barcode"'),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: JoynColors.error,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-    );
+    ToastService.show('No item found for barcode "$barcode"');
   }
 }

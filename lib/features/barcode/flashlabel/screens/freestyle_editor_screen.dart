@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/label_model.dart';
@@ -180,11 +181,10 @@ class _FreestyleEditorScreenState extends State<FreestyleEditorScreen> {
     setState(() {
       el.isLocked = !el.isLocked;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 1),
-        content: Text(el.isLocked ? 'Element locked' : 'Element unlocked'),
-      ),
+    ToastService.show(
+      el.isLocked ? 'Element locked' : 'Element unlocked',
+      color: ToastService.info,
+      duration: const Duration(seconds: 1),
     );
   }
 
@@ -702,12 +702,9 @@ class _FreestyleEditorScreenState extends State<FreestyleEditorScreen> {
                     color: AppColors.textPrimary,
                     tooltip: 'Save Label',
                     onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Saved label "$_labelName"'),
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
+                      ToastService.show(
+                        'Saved label "$_labelName"',
+                        success: true,
                       );
                     },
                     padding: EdgeInsets.zero,

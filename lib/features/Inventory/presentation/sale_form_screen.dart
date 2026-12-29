@@ -9,6 +9,7 @@
 // or Delete / Edit when viewing an existing sale.
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
@@ -245,11 +246,11 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
 
   Future<void> _save({bool andNew = false}) async {
     if (_customerNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Customer Name is required')));
+      ToastService.show('Customer Name is required');
       return;
     }
     if (_totalAmount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a total amount')));
+      ToastService.show('Enter a total amount');
       return;
     }
 
@@ -279,13 +280,9 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_isEditMode ? 'Sale updated!' : 'Sale saved!'),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      _isEditMode ? 'Sale updated!' : 'Sale saved!',
+      success: true,
     );
 
     if (andNew) {

@@ -1,6 +1,7 @@
 // lib/features/orders/presentation/purchase_order_detail_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -272,16 +273,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
 
       widget.onChanged?.call();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Purchase order deleted!'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      ToastService.show('Purchase order deleted!', success: true);
       Navigator.of(context).pop(true);
     }
   }
@@ -310,16 +302,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
 
       if (mounted) {
         HapticFeedback.mediumImpact();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Updated successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.success,
-            margin: const EdgeInsets.all(16),
-            shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        );
+        ToastService.show('Updated successfully!', success: true);
       }
     }
   }

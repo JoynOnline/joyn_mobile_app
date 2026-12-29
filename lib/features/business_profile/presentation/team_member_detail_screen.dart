@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/api_service.dart';
@@ -387,17 +388,10 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
     try {
       await _repository.toggleMemberActive(_member.id, nextStatus);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              nextStatus
-                  ? '${_member.name} activated successfully'
-                  : '${_member.name} deactivated successfully',
-            ),
-            backgroundColor: nextStatus ? JoynColors.success : const Color(0xFF64748B),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
+        ToastService.show(
+          nextStatus ? '${_member.name} activated successfully' : '${_member.name} deactivated successfully',
+          success: true,
+          duration: const Duration(seconds: 2),
         );
       }
     } catch (e) {
@@ -405,13 +399,7 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
         setState(() {
           _member = _member.copyWith(isActive: !nextStatus);
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to update status: $e'),
-            backgroundColor: JoynColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ToastService.show('Failed to update status: $e');
       }
     } finally {
       if (mounted) setState(() => _isToggling = false);

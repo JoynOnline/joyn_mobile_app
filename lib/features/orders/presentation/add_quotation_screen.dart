@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
@@ -97,9 +98,7 @@ class _AddQuotationScreenState extends State<AddQuotationScreen> {
 
     final validItems = _items.where((i) => i.nameCtrl.text.trim().isNotEmpty).toList();
     if (validItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add at least one line item.'), backgroundColor: Colors.red),
-      );
+      ToastService.show('Please add at least one line item.');
       return;
     }
 
@@ -129,22 +128,15 @@ class _AddQuotationScreenState extends State<AddQuotationScreen> {
 
     if (res['success'] == true) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(res['message'] ?? 'Quotation created successfully!'),
-            backgroundColor: Colors.green.shade700,
-          ),
+        ToastService.show(
+          res['message'] ?? 'Quotation created successfully!',
+          success: true,
         );
         Navigator.pop(context, true);
       }
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(res['message'] ?? 'Failed to create quotation.'),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+        ToastService.show(res['message'] ?? 'Failed to create quotation.');
       }
     }
   }

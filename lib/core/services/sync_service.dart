@@ -1,11 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show SnackBar, Text;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import 'api_service.dart';
-import 'update_service.dart' show scaffoldMessengerKey;
+import 'toast_service.dart';
 
 class SyncService {
   static const String _keyLastSync = 'last_sync_timestamp';
@@ -115,10 +114,10 @@ class SyncService {
         // Deletes refused because items still use the location: tell the user why.
         final conflicts = pushRes['locationConflicts'] as List? ?? [];
         if (conflicts.isNotEmpty) {
-          scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
-            content: Text(conflicts.map((c) => c['message']).join('\n')),
+          ToastService.show(
+            conflicts.map((c) => c['message']).join('\n'),
             duration: const Duration(seconds: 6),
-          ));
+          );
         }
         pushStats = pushRes['stats'] ?? pushRes['processed'] ?? {};
         debugPrint('SyncService: Push completed successfully. Stats: $pushStats');

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -737,26 +738,17 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Added "${foundItem.name}" to purchase order'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.success,
-            duration: const Duration(seconds: 2),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
+        ToastService.show(
+          'Added "${foundItem.name}" to purchase order',
+          success: true,
+          duration: const Duration(seconds: 2),
         );
       }
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('No item found with barcode "$barcode"'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            duration: const Duration(seconds: 3),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
+        ToastService.show(
+          'No item found with barcode "$barcode"',
+          duration: const Duration(seconds: 3),
         );
       }
     }
@@ -1269,10 +1261,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
 
   Future<void> _save({bool andNew = false}) async {
     if (_partyNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Party name is required'),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ToastService.show('Party name is required');
       return;
     }
 
@@ -1349,15 +1338,10 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
     HapticFeedback.mediumImpact();
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(_isEditing
-          ? 'Purchase updated successfully!'
-          : 'Purchase saved successfully!'),
-      backgroundColor: JoynColors.success,
-      behavior: SnackBarBehavior.floating,
-      margin: const EdgeInsets.all(16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ));
+    ToastService.show(
+      _isEditing ? 'Purchase updated successfully!' : 'Purchase saved successfully!',
+      success: true,
+    );
 
     if (andNew && !_isEditing) {
       setState(() {

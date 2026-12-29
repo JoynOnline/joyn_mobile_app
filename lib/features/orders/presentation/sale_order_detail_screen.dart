@@ -1,6 +1,7 @@
 // lib/features/orders/presentation/sale_order_detail_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -252,15 +253,7 @@ class _SaleOrderDetailScreenState extends State<SaleOrderDetailScreen> {
 
       widget.onChanged?.call();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Sale deleted successfully!'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      ToastService.show('Sale deleted successfully!', success: true);
       Navigator.of(context).pop(true);
     }
   }
@@ -289,16 +282,7 @@ class _SaleOrderDetailScreenState extends State<SaleOrderDetailScreen> {
 
       if (mounted) {
         HapticFeedback.mediumImpact();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Updated successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.success,
-            margin: const EdgeInsets.all(16),
-            shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        );
+        ToastService.show('Updated successfully!', success: true);
       }
     }
   }

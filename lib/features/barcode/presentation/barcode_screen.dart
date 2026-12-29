@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -116,15 +117,7 @@ class _AddBarcodeScreenState extends State<AddBarcodeScreen>
       }
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('No barcode/QR code found in the selected image'),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: JoynColors.error,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-    );
+    ToastService.show('No barcode/QR code found in the selected image');
   }
 
   @override

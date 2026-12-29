@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -491,8 +492,8 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
         avatarIndex: updatedData['avatarIndex'] as int?,
       );
     });
+    // The edit screen already shows the "updated" message.
     _loadData();
-
   }
 
   Future<void> _openTakePayment() async {
@@ -517,12 +518,9 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
 
   void _sendReminder() {
     HapticFeedback.lightImpact();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Send Reminder — wire this to SMS/WhatsApp share'),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
+    ToastService.show(
+      'Send Reminder — wire this to SMS/WhatsApp share',
+      color: ToastService.info,
     );
   }
 

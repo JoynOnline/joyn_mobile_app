@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -304,17 +305,8 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            source == ImageSource.camera
-                ? 'Unable to open camera.'
-                : 'Unable to open gallery.',
-          ),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
+      ToastService.show(
+        source == ImageSource.camera ? 'Unable to open camera.' : 'Unable to open gallery.',
       );
     }
   }
@@ -584,15 +576,11 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
 
   void _submit() {
     if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Name is required')),
-      );
+      ToastService.show('Name is required');
       return;
     }
     if (_selectedRole == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please assign a role')),
-      );
+      ToastService.show('Please assign a role');
       return;
     }
 
