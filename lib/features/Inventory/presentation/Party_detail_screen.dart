@@ -493,16 +493,6 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     });
     _loadData();
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Party updated'),
-          backgroundColor: JoynColors.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
-    }
   }
 
   Future<void> _openTakePayment() async {
