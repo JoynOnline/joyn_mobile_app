@@ -147,6 +147,9 @@ export async function createItemHandler(req: FastifyRequest, reply: FastifyReply
     if (existingRes.rows.length > 0) {
       // UPDATE existing item and preserve existing item_number and item_code!
       const targetId = existingRes.rows[0].id;
+      // Editing this exact item: '' means the user cleared the field.
+      // Matched only by name: keep the stored value when none is given.
+      const isEdit = targetId === explicitId;
       const updateRes = await pool.query(
         `UPDATE items SET
           name = $1,
@@ -171,8 +174,8 @@ export async function createItemHandler(req: FastifyRequest, reply: FastifyReply
         RETURNING *`,
         [
           name,
-          sku || null,
-          barcode || null,
+          isEdit ? sku ?? null : sku || null,
+          isEdit ? barcode ?? null : barcode || null,
           unit || null,
           category || null,
           hsnSac || null,

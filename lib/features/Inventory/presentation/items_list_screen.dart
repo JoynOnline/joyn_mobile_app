@@ -866,7 +866,7 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
       final skuQuery = _skuCtrl.text.trim().toLowerCase();
       final matchesSku = !_activeFilters.contains('sku') ||
           skuQuery.isEmpty ||
-          item.name.toLowerCase().contains(skuQuery);
+          item.sku.toLowerCase().contains(skuQuery);
 
       final unitQuery = _unitCtrl.text.trim().toLowerCase();
       final matchesUnit = !_activeFilters.contains('unit') ||
