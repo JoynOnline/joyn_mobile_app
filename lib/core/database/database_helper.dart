@@ -414,20 +414,14 @@ class DatabaseHelper {
   Future<void> _insertDefaultCategories(Database db) async {
     final now = DateTime.now().toIso8601String();
     final defaultCategories = ['Grocery', 'Electronics', 'Garments', 'Stationery', 'Other'];
-    final defaultLocations = ['Select Location', 'Rack A1', 'Rack A2', 'Warehouse 1', 'Store Front'];
 
+    // Locations are not seeded: they come only from the server (and the user),
+    // so the app shows the same list as the web.
     Batch batch = db.batch();
     for (var category in defaultCategories) {
       batch.insert(
         'categories',
         {'name': category, 'createdAt': now},
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-    }
-    for (var location in defaultLocations) {
-      batch.insert(
-        'locations',
-        {'name': location, 'createdAt': now},
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     }

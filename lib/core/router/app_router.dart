@@ -40,9 +40,11 @@ import 'package:joyn/features/orders/presentation/quotations_list_screen.dart';
 import 'package:joyn/features/orders/presentation/add_quotation_screen.dart';
 import 'package:joyn/features/orders/presentation/credit_notes_list_screen.dart';
 import 'package:joyn/features/orders/presentation/debit_notes_list_screen.dart';
+import 'package:joyn/core/services/update_service.dart';
 import 'route_observer.dart'; // ✅ ADDED
 
 final GoRouter appRouter = GoRouter(
+  navigatorKey: navigatorKey, // Shared with the update dialog
   initialLocation: '/',
   debugLogDiagnostics: true,
   observers: [routeObserver], // ✅ ADDED — auto-refresh ke liye
