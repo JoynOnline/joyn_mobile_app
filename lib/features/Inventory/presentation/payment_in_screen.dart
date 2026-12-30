@@ -16,6 +16,7 @@ import '../../orders/data/sales_repository.dart';
 import '../../Invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 
 class PaymentInScreen extends StatefulWidget {
   const PaymentInScreen({super.key, required this.party, this.isPaymentOut});
@@ -286,7 +287,10 @@ class _PaymentInScreenState extends State<PaymentInScreen> {
           const SizedBox(height: 8),
           _labeledField(label: 'Customer Name *', controller: _customerNameController),
           const SizedBox(height: 14),
-          _labeledField(label: 'Phone Number', controller: _customerPhoneController, keyboardType: TextInputType.phone),
+          JoynInternationalPhoneField(
+            label: 'Phone Number',
+            controller: _customerPhoneController,
+          ),
         ],
       ),
     );

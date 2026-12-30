@@ -6,6 +6,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
+import '../../../../core/utils/mobile_number_utility.dart';
+import '../../../../core/widgets/joyn_international_phone_field.dart';
 import '../../../team_management/models/team_member_model.dart';
 import '../../../inventory/widgets/avatar.dart';
 import 'create_role_dialog.dart';
@@ -16,30 +18,79 @@ import 'image_crop_dialog.dart';
 // =====================================================================
 class _P {
   static List<BoxShadow> cardShadow = [
-    BoxShadow(color: Colors.black.withValues(alpha: 0.020), blurRadius: 2, offset: const Offset(0, 1)),
-    BoxShadow(color: Colors.black.withValues(alpha: 0.030), blurRadius: 8, offset: const Offset(0, 3)),
-    BoxShadow(color: Colors.black.withValues(alpha: 0.035), blurRadius: 20, offset: const Offset(0, 8)),
-    BoxShadow(color: Colors.black.withValues(alpha: 0.025), blurRadius: 40, offset: const Offset(0, 16)),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.020),
+      blurRadius: 2,
+      offset: const Offset(0, 1),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.030),
+      blurRadius: 8,
+      offset: const Offset(0, 3),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.035),
+      blurRadius: 20,
+      offset: const Offset(0, 8),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.025),
+      blurRadius: 40,
+      offset: const Offset(0, 16),
+    ),
   ];
 
   static List<BoxShadow> softShadow = [
-    BoxShadow(color: Colors.black.withValues(alpha: 0.025), blurRadius: 3, offset: const Offset(0, 1)),
-    BoxShadow(color: Colors.black.withValues(alpha: 0.035), blurRadius: 12, offset: const Offset(0, 4)),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.025),
+      blurRadius: 3,
+      offset: const Offset(0, 1),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.035),
+      blurRadius: 12,
+      offset: const Offset(0, 4),
+    ),
   ];
 
   static List<BoxShadow> hairlineShadow = [
-    BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 6, offset: const Offset(0, 2)),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.05),
+      blurRadius: 6,
+      offset: const Offset(0, 2),
+    ),
   ];
 
   static List<BoxShadow> chipShadow(Color color) => [
-    BoxShadow(color: color.withValues(alpha: 0.20), blurRadius: 6, offset: const Offset(0, 2)),
-    BoxShadow(color: color.withValues(alpha: 0.28), blurRadius: 16, offset: const Offset(0, 7)),
-    BoxShadow(color: color.withValues(alpha: 0.15), blurRadius: 30, offset: const Offset(0, 14)),
+    BoxShadow(
+      color: color.withValues(alpha: 0.20),
+      blurRadius: 6,
+      offset: const Offset(0, 2),
+    ),
+    BoxShadow(
+      color: color.withValues(alpha: 0.28),
+      blurRadius: 16,
+      offset: const Offset(0, 7),
+    ),
+    BoxShadow(
+      color: color.withValues(alpha: 0.15),
+      blurRadius: 30,
+      offset: const Offset(0, 14),
+    ),
   ];
 
   static List<BoxShadow> softGlow(Color color) => [
-    BoxShadow(color: color.withValues(alpha: 0.24), blurRadius: 12, spreadRadius: 1, offset: const Offset(0, 4)),
-    BoxShadow(color: color.withValues(alpha: 0.14), blurRadius: 26, offset: const Offset(0, 10)),
+    BoxShadow(
+      color: color.withValues(alpha: 0.24),
+      blurRadius: 12,
+      spreadRadius: 1,
+      offset: const Offset(0, 4),
+    ),
+    BoxShadow(
+      color: color.withValues(alpha: 0.14),
+      blurRadius: 26,
+      offset: const Offset(0, 10),
+    ),
   ];
 
   static LinearGradient gradient(Color color) => LinearGradient(
@@ -62,7 +113,10 @@ class _P {
   static LinearGradient surfaceGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Colors.white, Color.lerp(Colors.white, JoynColors.background, 0.6) ?? Colors.white],
+    colors: [
+      Colors.white,
+      Color.lerp(Colors.white, JoynColors.background, 0.6) ?? Colors.white,
+    ],
   );
 
   static LinearGradient topHighlight = LinearGradient(
@@ -82,8 +136,10 @@ class _P {
     stops: const [0.35, 0.5, 0.65],
   );
 
-  static Border hairline({double w = 1.0, double a = 1}) =>
-      Border.all(color: JoynColors.border.withValues(alpha: a), width: w);
+  static Border hairline({double w = 1.0, double a = 1}) => Border.all(
+    color: JoynColors.border.withValues(alpha: a),
+    width: w,
+  );
 }
 
 class _PresetAvatar {
@@ -94,17 +150,17 @@ class _PresetAvatar {
   final Color? gradientEnd;
 
   const _PresetAvatar.icon(this.icon, this.color)
-      : emoji = null,
-        assetPath = null,
-        gradientEnd = null;
+    : emoji = null,
+      assetPath = null,
+      gradientEnd = null;
 
   const _PresetAvatar.emoji(this.emoji, this.color, this.gradientEnd)
-      : icon = null,
-        assetPath = null;
+    : icon = null,
+      assetPath = null;
 
   const _PresetAvatar.asset(this.assetPath, this.color, this.gradientEnd)
-      : icon = null,
-        emoji = null;
+    : icon = null,
+      emoji = null;
 }
 
 final List<_PresetAvatar> kPresetAvatars = kPartyAvatarOptions
@@ -119,7 +175,11 @@ final List<_PresetAvatar> kPresetAvatars = kPartyAvatarOptions
 
 const String kAvatarPrefix = 'avatar://';
 
-Widget buildPresetAvatarWidget(dynamic preset, {required double iconSize, required double emojiSize}) {
+Widget buildPresetAvatarWidget(
+  dynamic preset, {
+  required double iconSize,
+  required double emojiSize,
+}) {
   if (preset.assetPath != null) {
     final Color start = preset.color as Color;
     final Color end = (preset.gradientEnd as Color?) ?? start;
@@ -153,7 +213,10 @@ Widget buildPresetAvatarWidget(dynamic preset, {required double iconSize, requir
         ),
       ),
       alignment: Alignment.center,
-      child: Text(preset.emoji as String, style: TextStyle(fontSize: emojiSize)),
+      child: Text(
+        preset.emoji as String,
+        style: TextStyle(fontSize: emojiSize),
+      ),
     );
   }
 
@@ -215,7 +278,11 @@ class AddTeamMemberDialog extends StatefulWidget {
   final List<RoleModel> roles;
   final TeamMemberModel? existingMember;
 
-  const AddTeamMemberDialog({super.key, required this.roles, this.existingMember});
+  const AddTeamMemberDialog({
+    super.key,
+    required this.roles,
+    this.existingMember,
+  });
 
   @override
   State<AddTeamMemberDialog> createState() => _AddTeamMemberDialogState();
@@ -224,6 +291,7 @@ class AddTeamMemberDialog extends StatefulWidget {
 class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  String? _phoneError;
   final _emailController = TextEditingController();
 
   late List<RoleModel> _roles;
@@ -271,7 +339,9 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
     if (result == null) return;
 
     if (result == 'camera' || result == 'gallery') {
-      await _pickPhoto(result == 'camera' ? ImageSource.camera : ImageSource.gallery);
+      await _pickPhoto(
+        result == 'camera' ? ImageSource.camera : ImageSource.gallery,
+      );
     } else if (result == 'remove') {
       setState(() => _photoPath = null);
     } else {
@@ -313,7 +383,9 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
           ),
           backgroundColor: JoynColors.error,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       );
     }
@@ -338,23 +410,34 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Delete Role?',
-            style: JoynTypography.titleMedium
-                .copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
+        title: Text(
+          'Delete Role?',
+          style: JoynTypography.titleMedium.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         content: Text(
           'Remove "${role.name}" from your roles list? This won\'t affect members already assigned to it.',
-          style: JoynTypography.bodyMedium
-              .copyWith(fontSize: 13.5, color: JoynColors.secondaryText),
+          style: JoynTypography.bodyMedium.copyWith(
+            fontSize: 13.5,
+            color: JoynColors.secondaryText,
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Delete',
-                style: TextStyle(
-                    color: JoynColors.error, fontWeight: FontWeight.w700)),
+            child: Text(
+              'Delete',
+              style: TextStyle(
+                color: JoynColors.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -382,8 +465,7 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
               child: Container(
                 decoration: const BoxDecoration(
                   color: Colors.white,
-                  borderRadius:
-                  BorderRadius.vertical(top: Radius.circular(28)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -435,14 +517,17 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 8),
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
                                 decoration: BoxDecoration(
                                   gradient: _P.gradient(JoynColors.primary),
                                   borderRadius: BorderRadius.circular(12),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: JoynColors.primary
-                                          .withValues(alpha: 0.28),
+                                      color: JoynColors.primary.withValues(
+                                        alpha: 0.28,
+                                      ),
                                       blurRadius: 10,
                                       offset: const Offset(0, 4),
                                     ),
@@ -450,8 +535,11 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.add_rounded,
-                                        size: 14, color: Colors.white),
+                                    const Icon(
+                                      Icons.add_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    ),
                                     const SizedBox(width: 4),
                                     Text(
                                       'Create New',
@@ -474,14 +562,16 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                           padding: const EdgeInsets.symmetric(vertical: 32),
                           child: Text(
                             'No roles yet',
-                            style: JoynTypography.subtitle.copyWith(fontSize: 13.5),
+                            style: JoynTypography.subtitle.copyWith(
+                              fontSize: 13.5,
+                            ),
                           ),
                         )
                       else
                         ConstrainedBox(
                           constraints: BoxConstraints(
-                              maxHeight:
-                              MediaQuery.of(context).size.height * 0.5),
+                            maxHeight: MediaQuery.of(context).size.height * 0.5,
+                          ),
                           child: ListView.builder(
                             shrinkWrap: true,
                             itemCount: _roles.length,
@@ -500,9 +590,13 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                                 },
                                 child: Container(
                                   margin: const EdgeInsets.symmetric(
-                                      horizontal: 16, vertical: 4),
+                                    horizontal: 16,
+                                    vertical: 4,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 14),
+                                    horizontal: 14,
+                                    vertical: 14,
+                                  ),
                                   decoration: BoxDecoration(
                                     gradient: isSelected
                                         ? _P.softGradient(JoynColors.primary)
@@ -511,10 +605,12 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                                     borderRadius: BorderRadius.circular(16),
                                     border: Border.all(
                                       color: isSelected
-                                          ? JoynColors.primary
-                                          .withValues(alpha: 0.5)
-                                          : JoynColors.border
-                                          .withValues(alpha: 0.7),
+                                          ? JoynColors.primary.withValues(
+                                              alpha: 0.5,
+                                            )
+                                          : JoynColors.border.withValues(
+                                              alpha: 0.7,
+                                            ),
                                       width: 1.2,
                                     ),
                                     boxShadow: isSelected
@@ -527,9 +623,11 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                                         padding: const EdgeInsets.all(7),
                                         decoration: BoxDecoration(
                                           gradient: _P.softGradient(
-                                              JoynColors.primary),
-                                          borderRadius:
-                                          BorderRadius.circular(10),
+                                            JoynColors.primary,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
                                           border: Border.all(
                                             color: JoynColors.primary
                                                 .withValues(alpha: 0.18),
@@ -548,12 +646,12 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                                           role.name,
                                           style: JoynTypography.bodyLarge
                                               .copyWith(
-                                            fontSize: 15,
-                                            fontWeight: isSelected
-                                                ? FontWeight.w700
-                                                : FontWeight.w600,
-                                            color: JoynColors.primary,
-                                          ),
+                                                fontSize: 15,
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w600,
+                                                color: JoynColors.primary,
+                                              ),
                                         ),
                                       ),
                                       if (isSelected)
@@ -584,20 +682,31 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
 
   void _submit() {
     if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Name is required')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Name is required')));
       return;
     }
     if (_selectedRole == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please assign a role')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please assign a role')));
+      return;
+    }
+    final phoneError = MobileNumberUtility.validate(
+      _phoneController.text,
+      required: true,
+    );
+    setState(() {
+      _phoneError = phoneError;
+    });
+    if (phoneError != null) {
       return;
     }
 
     final result = TeamMemberModel(
-      id: widget.existingMember?.id ??
+      id:
+          widget.existingMember?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
       name: _nameController.text.trim(),
       phone: _phoneController.text.trim(),
@@ -729,16 +838,19 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                 const SizedBox(height: 14),
 
                 // =============== PHONE ===============
-                _buildField(
-                  'Phone Number *',
-                  'e.g. 9810230230',
-                  _phoneController,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(10),
-                  ],
-                  icon: Icons.phone_outlined,
+                JoynInternationalPhoneField(
+                  label: 'Phone Number',
+                  hintText: 'Enter phone number',
+                  controller: _phoneController,
+                  required: true,
+                  errorText: _phoneError,
+                  onChanged: (value) {
+                    if (_phoneError != null) {
+                      setState(() {
+                        _phoneError = MobileNumberUtility.validate(value, required: true);
+                      });
+                    }
+                  },
                 ),
                 const SizedBox(height: 14),
 
@@ -769,7 +881,9 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                       onTap: _createNewRole,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           gradient: _P.gradient(JoynColors.primary),
                           borderRadius: BorderRadius.circular(12),
@@ -783,8 +897,11 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.add_rounded,
-                                size: 14, color: Colors.white),
+                            const Icon(
+                              Icons.add_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               'New Role',
@@ -852,8 +969,11 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                             ),
                           ),
                         ),
-                        const Icon(Icons.keyboard_arrow_down_rounded,
-                            color: JoynColors.primary, size: 22),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: JoynColors.primary,
+                          size: 22,
+                        ),
                       ],
                     ),
                   ),
@@ -900,8 +1020,11 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
               child: ClipOval(
                 child: Container(
                   color: Colors.white,
-                  child: _buildAvatarContent(_photoPath,
-                      iconSize: 32, fontSize: 30),
+                  child: _buildAvatarContent(
+                    _photoPath,
+                    iconSize: 32,
+                    fontSize: 30,
+                  ),
                 ),
               ),
             ),
@@ -924,8 +1047,11 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                   ),
                 ],
               ),
-              child: const Icon(Icons.camera_alt_rounded,
-                  size: 14, color: Colors.white),
+              child: const Icon(
+                Icons.camera_alt_rounded,
+                size: 14,
+                color: Colors.white,
+              ),
             ),
           ),
         ],
@@ -933,13 +1059,19 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
     );
   }
 
-  Widget _buildAvatarContent(String? path,
-      {required double iconSize, required double fontSize}) {
+  Widget _buildAvatarContent(
+    String? path, {
+    required double iconSize,
+    required double fontSize,
+  }) {
     if (path != null && path.startsWith(kAvatarPrefix)) {
       final index = int.tryParse(path.substring(kAvatarPrefix.length)) ?? 0;
       final preset = kPresetAvatars[index % kPresetAvatars.length];
-      return buildPresetAvatarWidget(preset,
-          iconSize: iconSize + 6, emojiSize: iconSize + 10);
+      return buildPresetAvatarWidget(
+        preset,
+        iconSize: iconSize + 6,
+        emojiSize: iconSize + 10,
+      );
     }
 
     if (path != null && path.isNotEmpty) {
@@ -965,13 +1097,13 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
   // PREMIUM FIELD
   // =================================================================
   Widget _buildField(
-      String label,
-      String hint,
-      TextEditingController controller, {
-        TextInputType keyboardType = TextInputType.text,
-        List<TextInputFormatter>? inputFormatters,
-        IconData? icon,
-      }) {
+    String label,
+    String hint,
+    TextEditingController controller, {
+    TextInputType keyboardType = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
+    IconData? icon,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1091,8 +1223,9 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
               child: Container(
                 decoration: BoxDecoration(
                   gradient: _P.topHighlight,
-                  borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(18)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(18),
+                  ),
                 ),
               ),
             ),
@@ -1112,7 +1245,9 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                       ),
                     ),
                     child: Icon(
-                      _isEditing ? Icons.check_rounded : Icons.person_add_rounded,
+                      _isEditing
+                          ? Icons.check_rounded
+                          : Icons.person_add_rounded,
                       color: Colors.white,
                       size: 14,
                     ),
@@ -1264,16 +1399,19 @@ class _AvatarPickerSheet extends StatelessWidget {
                       ),
                       boxShadow: isSelected
                           ? [
-                        BoxShadow(
-                          color: preset.color.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ]
+                              BoxShadow(
+                                color: preset.color.withValues(alpha: 0.35),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ]
                           : _P.hairlineShadow,
                     ),
-                    child: buildPresetAvatarWidget(preset,
-                        iconSize: 26, emojiSize: 26),
+                    child: buildPresetAvatarWidget(
+                      preset,
+                      iconSize: 26,
+                      emojiSize: 26,
+                    ),
                   ),
                 );
               }),
@@ -1317,13 +1455,13 @@ class _AvatarPickerSheet extends StatelessWidget {
   }
 
   Widget _sourceButton(
-      BuildContext context, {
-        required IconData icon,
-        required String title,
-        required String subtitle,
-        required Color color,
-        required VoidCallback onTap,
-      }) {
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
     return _Pressable(
       scale: 0.96,
       onTap: onTap,
