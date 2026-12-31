@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/models/user_business_model.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/file_upload_service.dart';
 import '../../../core/services/otp_autofill_service.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../core/services/notification_service.dart';
@@ -146,6 +146,8 @@ class AuthState {
     List<UserBusinessModel>? userBusinesses,
     UserBusinessModel? activeBusiness,
     bool clearActiveBusiness = false,
+    // The logo and signature belong to a business: null alone would keep them.
+    bool clearBusinessImages = false,
     String? ownerName,
     String? gstNumber,
     String? businessType,
@@ -209,8 +211,8 @@ class AuthState {
       booksStartDate: booksStartDate ?? this.booksStartDate,
       hasLogo: hasLogo ?? this.hasLogo,
       hasSignature: hasSignature ?? this.hasSignature,
-      logoImagePath: logoImagePath ?? this.logoImagePath,
-      signatureImagePath: signatureImagePath ?? this.signatureImagePath,
+      logoImagePath: clearBusinessImages ? null : logoImagePath ?? this.logoImagePath,
+      signatureImagePath: clearBusinessImages ? null : signatureImagePath ?? this.signatureImagePath,
       showGstOnCard: showGstOnCard ?? this.showGstOnCard,
       showBusinessTypeOnCard:
           showBusinessTypeOnCard ?? this.showBusinessTypeOnCard,
@@ -224,8 +226,8 @@ class AuthState {
       invoiceColorHex: invoiceColorHex ?? this.invoiceColorHex,
       invoiceTerms: invoiceTerms ?? this.invoiceTerms,
       showUpiQr: showUpiQr ?? this.showUpiQr,
-      logoUrl: logoUrl ?? this.logoUrl,
-      signatureUrl: signatureUrl ?? this.signatureUrl,
+      logoUrl: clearBusinessImages ? null : logoUrl ?? this.logoUrl,
+      signatureUrl: clearBusinessImages ? null : signatureUrl ?? this.signatureUrl,
     );
   }
 }
@@ -667,8 +669,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       description: '',
       hasLogo: false,
       hasSignature: false,
-      logoImagePath: null,
-      signatureImagePath: null,
+      clearBusinessImages: true,
     );
   }
 
@@ -832,23 +833,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (showCategoryOnCard != null)
       await _storage?.setShowCategoryOnCard(showCategoryOnCard);
 
-    String? resolvedLogoUrl = logoUrl ?? state.logoUrl;
-    if (logoImagePath != null && logoImagePath.isNotEmpty) {
-      final encodedLogo = await _encodeFileToDataUri(logoImagePath);
-      if (encodedLogo != null) {
-        resolvedLogoUrl = encodedLogo;
-        await ApiService.uploadBusinessLogo(logoData: encodedLogo);
-      }
-    }
-
-    String? resolvedSignatureUrl = signatureUrl ?? state.signatureUrl;
-    if (signatureImagePath != null && signatureImagePath.isNotEmpty) {
-      final encodedSig = await _encodeFileToDataUri(signatureImagePath);
-      if (encodedSig != null) {
-        resolvedSignatureUrl = encodedSig;
-        await ApiService.uploadBusinessSignature(signatureData: encodedSig);
-      }
-    }
+    // Picked images are uploaded when they are chosen. What is left here is an
+    // image from before that worked, or one chosen before the business existed.
+    final sendLogo = await _needsUpload('logo', logoImagePath);
+    final sendSignature = await _needsUpload('signature', signatureImagePath);
 
     final profile = BusinessProfileModel(
       businessName: businessName,
@@ -883,8 +871,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       invoiceColorHex: invoiceColorHex ?? state.invoiceColorHex,
       invoiceTerms: invoiceTerms ?? state.invoiceTerms,
       showUpiQr: showUpiQr ?? state.showUpiQr,
-      logoUrl: resolvedLogoUrl,
-      signatureUrl: resolvedSignatureUrl,
+      logoUrl: logoUrl ?? state.logoUrl,
+      signatureUrl: signatureUrl ?? state.signatureUrl,
     );
 
     await _businessProfileRepository.saveBusinessProfile(profile);
@@ -942,10 +930,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'invoiceColorHex': invoiceColorHex ?? state.invoiceColorHex,
         'invoiceTerms': invoiceTerms ?? state.invoiceTerms,
         'showUpiQr': showUpiQr ?? state.showUpiQr,
-        if (resolvedLogoUrl != null && resolvedLogoUrl.isNotEmpty)
-          'logoUrl': resolvedLogoUrl,
-        if (resolvedSignatureUrl != null && resolvedSignatureUrl.isNotEmpty)
-          'signatureUrl': resolvedSignatureUrl,
       },
     );
 
@@ -1014,80 +998,98 @@ class AuthNotifier extends StateNotifier<AuthState> {
       invoiceColorHex: invoiceColorHex ?? state.invoiceColorHex,
       invoiceTerms: invoiceTerms ?? state.invoiceTerms,
       showUpiQr: showUpiQr ?? state.showUpiQr,
-      logoUrl: resolvedLogoUrl,
-      signatureUrl: resolvedSignatureUrl,
+      logoUrl: logoUrl ?? state.logoUrl,
+      signatureUrl: signatureUrl ?? state.signatureUrl,
+    );
+
+    try {
+      if (sendLogo) await uploadLogoToBackend(logoImagePath!);
+      if (sendSignature) await uploadSignatureToBackend(signatureImagePath!);
+    } on UploadException catch (e) {
+      debugPrint('Logo or signature not uploaded: $e');
+    }
+  }
+
+  static const _keyUnsentImages = 'business_images_without_business';
+
+  /// Whether the server has never been given this logo or signature.
+  Future<bool> _needsUpload(String kind, String? path) async {
+    if (path == null || path.isEmpty || !File(path).existsSync()) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final unsent = prefs.getStringList(_keyUnsentImages) ?? const [];
+    return !path.endsWith('.img') || unsent.contains(kind);
+  }
+
+  Future<void> _setUnsent(String kind, bool unsent) async {
+    final prefs = await SharedPreferences.getInstance();
+    final kinds = {...?prefs.getStringList(_keyUnsentImages)};
+    unsent ? kinds.add(kind) : kinds.remove(kind);
+    await prefs.setStringList(_keyUnsentImages, kinds.toList());
+  }
+
+  Future<UploadResult> _uploadBusinessImage(String kind, String path) async {
+    final bizId =
+        state.activeBusiness?.id ?? await ApiService.getActiveBusinessId();
+    if (bizId == null || bizId.isEmpty) {
+      await _setUnsent(kind, true);
+      return UploadResult.waiting;
+    }
+    await _setUnsent(kind, false);
+    return FileUploadService.upload(
+      owner: FileOwner.business,
+      id: bizId,
+      kind: kind,
+      path: path,
+      businessId: bizId,
     );
   }
 
-  Future<String?> _encodeFileToDataUri(String? filePath) async {
-    if (filePath == null || filePath.isEmpty) return null;
-    try {
-      final file = File(filePath);
-      if (!file.existsSync()) return null;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return null;
-      final lower = filePath.toLowerCase();
-      final mime = (lower.endsWith('.jpg') || lower.endsWith('.jpeg'))
-          ? 'image/jpeg'
-          : 'image/png';
-      return 'data:$mime;base64,${base64Encode(bytes)}';
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<String?> _materializeDataUriToFile(
-    String? dataUri,
-    String fileName,
-  ) async {
-    if (dataUri == null || !dataUri.startsWith('data:image')) return null;
-    try {
-      final commaIndex = dataUri.indexOf(',');
-      if (commaIndex < 0) return null;
-      final base64Part = dataUri.substring(commaIndex + 1);
-      final bytes = base64Decode(base64Part);
-      if (bytes.isEmpty) return null;
-      final dir = await getApplicationDocumentsDirectory();
-      final outFile = File('${dir.path}/$fileName');
-      await outFile.writeAsBytes(bytes, flush: true);
-      return outFile.path;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<bool> uploadSignatureToBackend(String filePath) async {
-    await _storage?.setSignatureImagePath(filePath);
+  /// Compresses, shows and uploads the signature. Throws an [UploadException]
+  /// if the image cannot be used.
+  Future<UploadResult> uploadSignatureToBackend(String filePath) async {
+    final path = await FileUploadService.storePhoto(
+      filePath,
+      ImageRules.logo,
+    );
+    await _storage?.setSignatureImagePath(path);
     await _storage?.setHasSignature(true);
-
-    final encoded = await _encodeFileToDataUri(filePath);
     state = state.copyWith(
-      signatureImagePath: filePath,
+      signatureImagePath: path,
       hasSignature: true,
-      signatureUrl: encoded ?? state.signatureUrl,
+      signatureUrl: await FileUploadService.dataUriOf(path),
     );
-
-    if (encoded == null) return false;
-    final res = await ApiService.uploadBusinessSignature(
-      signatureData: encoded,
-    );
-    return res['success'] == true;
+    return _uploadBusinessImage('signature', path);
   }
 
-  Future<bool> uploadLogoToBackend(String filePath) async {
-    await _storage?.setLogoImagePath(filePath);
-    await _storage?.setHasLogo(true);
-
-    final encoded = await _encodeFileToDataUri(filePath);
-    state = state.copyWith(
-      logoImagePath: filePath,
-      hasLogo: true,
-      logoUrl: encoded ?? state.logoUrl,
+  /// Compresses, shows and uploads the logo. Throws an [UploadException] if
+  /// the image cannot be used.
+  Future<UploadResult> uploadLogoToBackend(String filePath) async {
+    final path = await FileUploadService.storePhoto(
+      filePath,
+      ImageRules.logo,
     );
+    await _storage?.setLogoImagePath(path);
+    await _storage?.setHasLogo(true);
+    state = state.copyWith(
+      logoImagePath: path,
+      hasLogo: true,
+      logoUrl: await FileUploadService.dataUriOf(path),
+    );
+    return _uploadBusinessImage('logo', path);
+  }
 
-    if (encoded == null) return false;
-    final res = await ApiService.uploadBusinessLogo(logoData: encoded);
-    return res['success'] == true;
+  /// This phone's copy of a server logo or signature. Keeps [local] while a
+  /// newer one is waiting to upload, or if the server has none.
+  Future<String?> _localBusinessImage(
+    String kind,
+    String bizId,
+    String? remote,
+    String? local,
+  ) async {
+    if (await FileUploadService.isWaiting(FileOwner.business, bizId, kind)) {
+      return local;
+    }
+    return await FileUploadService.storeDataUri(remote) ?? local;
   }
 
   Future<void> syncBusinessProfileFromBackend([String? businessId]) async {
@@ -1141,25 +1143,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final remoteLogoUrl = b['logoUrl']?.toString();
     final remoteSigUrl = b['signatureUrl']?.toString();
 
-    String? localLogoPath = state.logoImagePath;
-    if ((localLogoPath == null || !File(localLogoPath).existsSync()) &&
-        remoteLogoUrl != null &&
-        remoteLogoUrl.isNotEmpty) {
-      localLogoPath = await _materializeDataUriToFile(
-        remoteLogoUrl,
-        'business_logo_$targetBizId.png',
-      );
-    }
-
-    String? localSigPath = state.signatureImagePath;
-    if ((localSigPath == null || !File(localSigPath).existsSync()) &&
-        remoteSigUrl != null &&
-        remoteSigUrl.isNotEmpty) {
-      localSigPath = await _materializeDataUriToFile(
-        remoteSigUrl,
-        'business_signature_$targetBizId.png',
-      );
-    }
+    final localLogoPath = await _localBusinessImage(
+      'logo',
+      targetBizId,
+      remoteLogoUrl,
+      state.logoImagePath,
+    );
+    final localSigPath = await _localBusinessImage(
+      'signature',
+      targetBizId,
+      remoteSigUrl,
+      state.signatureImagePath,
+    );
 
     final hasLogo =
         (localLogoPath != null && File(localLogoPath).existsSync()) ||
@@ -1340,16 +1335,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       description: isSwitchingBusiness ? '' : state.description,
       hasLogo: isSwitchingBusiness ? false : state.hasLogo,
       hasSignature: isSwitchingBusiness ? false : state.hasSignature,
-      logoImagePath: isSwitchingBusiness ? null : state.logoImagePath,
-      signatureImagePath: isSwitchingBusiness ? null : state.signatureImagePath,
+      clearBusinessImages: isSwitchingBusiness,
       bankName: isSwitchingBusiness ? '' : state.bankName,
       accountNumber: isSwitchingBusiness ? '' : state.accountNumber,
       ifscCode: isSwitchingBusiness ? '' : state.ifscCode,
       branchName: isSwitchingBusiness ? '' : state.branchName,
       upiId: isSwitchingBusiness ? '' : state.upiId,
       invoiceTerms: isSwitchingBusiness ? '' : state.invoiceTerms,
-      logoUrl: isSwitchingBusiness ? null : state.logoUrl,
-      signatureUrl: isSwitchingBusiness ? null : state.signatureUrl,
     );
     await _storage?.setLoggedIn(true);
     await syncBusinessProfileFromBackend(target?.id);
@@ -1396,16 +1388,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       description: '',
       hasLogo: false,
       hasSignature: false,
-      logoImagePath: null,
-      signatureImagePath: null,
+      clearBusinessImages: true,
       bankName: '',
       accountNumber: '',
       ifscCode: '',
       branchName: '',
       upiId: '',
       invoiceTerms: '',
-      logoUrl: null,
-      signatureUrl: null,
     );
   }
 

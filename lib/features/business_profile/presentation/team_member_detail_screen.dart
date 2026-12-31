@@ -887,7 +887,7 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
       return buildPresetAvatarWidget(preset, iconSize: 40, emojiSize: 46);
     }
 
-    if (path != null && path.isNotEmpty) {
+    if (path != null && path.isNotEmpty && File(path).existsSync()) {
       return Image.file(File(path), fit: BoxFit.cover);
     }
 

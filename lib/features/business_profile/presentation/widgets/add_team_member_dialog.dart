@@ -5,6 +5,9 @@ import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/services/file_upload_service.dart';
+import '../../../../core/services/photo_picker.dart';
+import '../../../../core/widgets/upload_message.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 import '../../../team_management/models/team_member_model.dart';
@@ -216,7 +219,11 @@ class AddTeamMemberDialog extends StatefulWidget {
   final List<RoleModel> roles;
   final TeamMemberModel? existingMember;
 
-  const AddTeamMemberDialog({super.key, required this.roles, this.existingMember});
+  const AddTeamMemberDialog({
+    super.key,
+    required this.roles,
+    this.existingMember,
+  });
 
   @override
   State<AddTeamMemberDialog> createState() => _AddTeamMemberDialogState();
@@ -231,6 +238,9 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
   RoleModel? _selectedRole;
 
   String? _photoPath;
+
+  /// Why the last picked photo was not used. Shown below the photo box.
+  String? _photoError;
 
   bool get _isEditing => widget.existingMember != null;
 
@@ -280,34 +290,40 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
     }
   }
 
+  Future<void> _cropPhoto(String path) async {
+    if (!mounted) return;
+    setState(() => _photoError = null);
+    try {
+      await FileUploadService.checkImage(path);
+      if (!mounted) return;
+      final croppedPath = await showDialog<String>(
+        context: context,
+        builder: (context) =>
+            ImageCropDialog(imagePath: path, title: 'Crop & Adjust Photo'),
+      );
+      if (croppedPath == null) return;
+      final stored = await FileUploadService.storePhoto(croppedPath);
+      if (mounted) setState(() => _photoPath = stored);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _photoError = FileUploadService.reasonFor(e));
+    }
+  }
+
   Future<void> _pickPhoto(ImageSource source) async {
     try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: source,
         imageQuality: 90,
         maxWidth: 1200,
         maxHeight: 1200,
       );
 
-      if (image == null || !mounted) return;
-
-      final String? croppedPath = await showDialog<String>(
-        context: context,
-        builder: (context) => ImageCropDialog(
-          imagePath: image.path,
-          title: 'Crop & Adjust Photo',
-        ),
-      );
-
-      if (croppedPath != null && mounted) {
-        setState(() => _photoPath = croppedPath);
-      }
+      if (image != null) await _cropPhoto(image.path);
     } catch (e) {
       if (!mounted) return;
-      ToastService.show(
-        source == ImageSource.camera ? 'Unable to open camera.' : 'Unable to open gallery.',
-      );
+      setState(() => _photoError = FileUploadService.reasonFor(e));
     }
   }
 
@@ -705,6 +721,13 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
 
                 // =============== AVATAR ===============
                 Center(child: _buildAvatarPickerButton()),
+                Center(
+                  child: PhotoUploadMessage(
+                    owner: FileOwner.member,
+                    id: widget.existingMember?.id,
+                    error: _photoError,
+                  ),
+                ),
                 const SizedBox(height: 22),
 
                 // =============== NAME ===============
@@ -930,7 +953,7 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
           iconSize: iconSize + 6, emojiSize: iconSize + 10);
     }
 
-    if (path != null && path.isNotEmpty) {
+    if (path != null && path.isNotEmpty && File(path).existsSync()) {
       return Image.file(File(path), fit: BoxFit.cover);
     }
 

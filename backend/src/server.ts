@@ -20,6 +20,7 @@ import { notificationsRoutes } from './routes/notifications.routes.js';
 import { remindersRoutes } from './routes/reminders.routes.js';
 import { gstRoutes } from './routes/gst.routes.js';
 import { expensesRoutes } from './routes/expenses.routes.js';
+import { filesRoutes } from './routes/files.routes.js';
 import {
   quotationsRoutes,
   creditNotesRoutes,
@@ -110,6 +111,7 @@ async function startServer() {
     await fastify.register(gstRoutes, { prefix: '/api/v1/reports/gst' });
     await fastify.register(gstRoutes, { prefix: '/api/v1/gst' });
     await fastify.register(expensesRoutes, { prefix: '/api/v1/expenses' });
+    await fastify.register(filesRoutes, { prefix: '/api/v1/files' });
     await fastify.register(quotationsRoutes, { prefix: '/api/v1/quotations' });
     await fastify.register(quotationsRoutes, { prefix: '/api/v1/estimates' });
     await fastify.register(creditNotesRoutes, { prefix: '/api/v1/credit-notes' });

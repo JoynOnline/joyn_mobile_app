@@ -41,6 +41,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>JOYN requires camera access to scan product barcodes and documents.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>JOYN only takes photos and does not record sound.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>JOYN requires contacts access to autofill customer phone numbers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

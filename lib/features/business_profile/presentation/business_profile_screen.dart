@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:joyn/core/services/toast_service.dart';
+import 'package:joyn/core/services/file_upload_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/photo_picker.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../core/widgets/joyn_button.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -120,6 +122,8 @@ class _BusinessProfileScreenState
 
   String? _logoImagePath;
   String? _signatureImagePath;
+  bool _uploadingImage = false;
+  StreamSubscription<String>? _photoChanges;
 
   bool _showGstOnCard = false;
   bool _showBusinessTypeOnCard = false;
@@ -456,6 +460,9 @@ class _BusinessProfileScreenState
     _showUpiQr = state.showUpiQr;
 
     _loadTeamData();
+    _photoChanges = FileUploadService.changes
+        .where((owner) => owner == FileOwner.member)
+        .listen((_) => _loadTeamData());
     WidgetsBinding.instance.addPostFrameCallback((_) => _refreshProfileFromBackend());
   }
 
@@ -564,6 +571,7 @@ class _BusinessProfileScreenState
     _gstController.removeListener(_onGstChanged);
     _cardPageController.dispose();
     _businessNameController.dispose();
+    _photoChanges?.cancel();
     _ownerNameController.dispose();
     _gstController.dispose();
     _phone1Controller.dispose();
@@ -763,30 +771,65 @@ class _BusinessProfileScreenState
     );
   }
 
+  /// Shows the image at once, then uploads it and says how that went.
+  Future<void> _uploadBusinessImage(String name, String path) async {
+    final auth = ref.read(authProvider.notifier);
+    final isLogo = name == 'Logo';
+    void show(String? p) => setState(
+      () => isLogo ? _logoImagePath = p : _signatureImagePath = p,
+    );
+
+    final previous = isLogo ? _logoImagePath : _signatureImagePath;
+    show(path);
+    setState(() => _uploadingImage = true);
+    try {
+      final result = isLogo
+          ? await auth.uploadLogoToBackend(path)
+          : await auth.uploadSignatureToBackend(path);
+      if (!mounted) return;
+      final s = ref.read(authProvider);
+      show(isLogo ? s.logoImagePath : s.signatureImagePath);
+      // The upload service explains a refusal itself.
+      if (result == UploadResult.done) {
+        ToastService.show('$name saved', success: true);
+      } else if (result == UploadResult.waiting) {
+        ToastService.show(
+          '$name saved on this phone. It will upload when the server can be reached.',
+          color: ToastService.info,
+        );
+      }
+    } on UploadException catch (e) {
+      if (mounted) show(previous);
+      ToastService.show(e.message);
+    } finally {
+      if (mounted) setState(() => _uploadingImage = false);
+    }
+  }
+
+  /// [name] is 'Logo' or 'Signature'.
+  Future<void> _cropBusinessImage(String name, String path) async {
+    if (!mounted) return;
+    final croppedPath = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          ImageCropDialog(imagePath: path, title: 'Crop & Adjust $name'),
+    );
+    if (croppedPath != null && mounted) {
+      await _uploadBusinessImage(name, croppedPath);
+    }
+  }
+
   Future<void> _pickLogo(ImageSource source) async {
     try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: source,
         imageQuality: 90,
         maxWidth: 2000,
         maxHeight: 2000,
       );
 
-      if (image == null || !mounted) return;
-
-      final String? croppedPath = await showDialog<String>(
-        context: context,
-        builder: (context) => ImageCropDialog(
-          imagePath: image.path,
-          title: 'Crop & Adjust Logo',
-        ),
-      );
-
-      if (croppedPath != null && mounted) {
-        setState(() => _logoImagePath = croppedPath);
-        await ref.read(authProvider.notifier).uploadLogoToBackend(croppedPath);
-      }
+      if (image != null) await _cropBusinessImage('Logo', image.path);
     } catch (e) {
       if (!mounted) return;
       ToastService.show(
@@ -797,28 +840,15 @@ class _BusinessProfileScreenState
 
   Future<void> _uploadSignatureFromGallery() async {
     try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: ImageSource.gallery,
         imageQuality: 90,
         maxWidth: 2000,
         maxHeight: 2000,
       );
 
-      if (image != null && mounted) {
-        final croppedPath = await showDialog<String>(
-          context: context,
-          builder: (context) => ImageCropDialog(
-            imagePath: image.path,
-            title: 'Crop & Adjust Signature',
-          ),
-        );
-
-        if (croppedPath != null) {
-          setState(() => _signatureImagePath = croppedPath);
-          await ref.read(authProvider.notifier).uploadSignatureToBackend(croppedPath);
-        }
-      }
+      if (image != null) await _cropBusinessImage('Signature', image.path);
     } catch (_) {}
   }
 
@@ -863,8 +893,7 @@ class _BusinessProfileScreenState
 
     if (result != null) {
       if (result is String) {
-        setState(() => _signatureImagePath = result);
-        await ref.read(authProvider.notifier).uploadSignatureToBackend(result);
+        await _uploadBusinessImage('Signature', result);
       } else {
         ref.read(authProvider.notifier).toggleSignature(true);
       }
@@ -920,11 +949,15 @@ class _BusinessProfileScreenState
   }
 
 
-  Future<void> _addOrEditTeamMember({TeamMemberModel? existing}) async {
+  Future<void> _addOrEditTeamMember({
+    TeamMemberModel? existing,
+  }) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) =>
-          AddTeamMemberDialog(roles: _roles, existingMember: existing),
+      builder: (context) => AddTeamMemberDialog(
+        roles: _roles,
+        existingMember: existing,
+      ),
     );
 
     if (result != null) {
@@ -1425,10 +1458,19 @@ class _BusinessProfileScreenState
                       ),
                     ],
                   ),
-                  child: _logoImagePath != null
+                  child: _uploadingImage
+                      ? const Padding(
+                    padding: EdgeInsets.all(11),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                      : _logoImagePath != null
                       ? ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.file(File(_logoImagePath!), fit: BoxFit.cover),
+                    child: Image.file(
+                      File(_logoImagePath!),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(Icons.storefront_outlined, size: 18),
+                    ),
                   )
                       : Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -2287,7 +2329,7 @@ class _BusinessProfileScreenState
       return buildPresetAvatarWidget(preset, iconSize: 20, emojiSize: 24);
     }
 
-    if (path != null && path.isNotEmpty) {
+    if (path != null && path.isNotEmpty && File(path).existsSync()) {
       return Image.file(File(path), fit: BoxFit.cover);
     }
 

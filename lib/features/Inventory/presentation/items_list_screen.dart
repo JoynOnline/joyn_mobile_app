@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:joyn/core/services/toast_service.dart';
+import 'package:joyn/core/services/file_upload_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
@@ -728,6 +730,7 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
 
   @override
   void dispose() {
+    _photoChanges?.cancel();
     _searchCtrl.dispose();
     _hsnCtrl.dispose();
     _locationCtrl.dispose();
@@ -738,7 +741,24 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
     super.dispose();
   }
 
+  StreamSubscription<String>? _photoChanges;
+
+  /// Shows item photos as they finish downloading.
+  void _watchPhotos() {
+    _photoChanges ??= FileUploadService.changes
+        .where((owner) => owner == FileOwner.item)
+        .listen((_) async {
+          final items = await _salesRepository.getItems();
+          if (!mounted) return;
+          setState(() {
+            _items = List<InventoryItemModel>.from(items);
+            _applyFilters();
+          });
+        });
+  }
+
   Future<void> _loadItems() async {
+    _watchPhotos();
     try {
       final items = await _salesRepository.getItems();
       if (!mounted) return;

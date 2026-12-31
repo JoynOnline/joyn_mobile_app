@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import 'api_service.dart';
+import 'file_upload_service.dart';
 import 'toast_service.dart';
 
 class SyncService {
@@ -131,6 +133,9 @@ class SyncService {
       }
     }
 
+    // Offline sales are on the server now, so their files can follow.
+    unawaited(FileUploadService.flush());
+
     // 2. Pull incremental updates since last sync timestamp
     final lastSync = getLastSyncTimestamp();
     debugPrint('SyncService: Pulling updates from server since: $lastSync...');
@@ -216,6 +221,14 @@ class SyncService {
       final db = await DatabaseHelper().database;
       final batch = db.batch();
 
+      // The rows below are replaced whole, and the server does not send photos.
+      Future<Map<String, String>> photosOf(String table) async => {
+        for (final row in await db.query(table, columns: ['id', 'photoPath']))
+          row['id'].toString(): row['photoPath'] as String? ?? '',
+      };
+      final itemPhotos = await photosOf('items');
+      final partyPhotos = await photosOf('parties');
+
       // 1. Items
       final items = (delta['items'] as List?) ?? [];
       for (final i in items) {
@@ -244,6 +257,7 @@ class SyncService {
             'category': i['category'] ?? 'General',
             'hsnSac': i['hsnSac']?.toString() ?? '',
             'location': i['location']?.toString() ?? '',
+            'photoPath': itemPhotos[id] ?? '',
             'purchasePrice': (i['purchasePrice'] as num?)?.toDouble() ?? 0,
             'sellingPrice': (i['sellingPrice'] as num?)?.toDouble() ?? 0,
             'salePriceTaxMode': i['salePriceTaxMode']?.toString() ?? 'withoutTax',
@@ -274,6 +288,7 @@ class SyncService {
             'email': p['email'] ?? '',
             'address': p['address'] ?? '',
             'city': p['city'] ?? '',
+            'photoPath': partyPhotos[id] ?? '',
             'partyType': p['partyType'] ?? 'customer',
             'openingBalance': (p['openingBalance'] as num?)?.toDouble() ?? 0,
             'balanceType': p['balanceType'] ?? 'toReceive',

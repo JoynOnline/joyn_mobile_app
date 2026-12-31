@@ -1375,45 +1375,84 @@ class ApiService {
     }
   }
 
-  /// Phase 8: Upload Business Logo (Base64 / Data URI / URL)
-  static Future<Map<String, dynamic>> uploadBusinessLogo({
-    required String logoData,
-    String? businessId,
+  // Files. Used through FileUploadService, which compresses and retries.
+  // Each result has the HTTP 'statusCode', or none if the server was not reached.
+
+  static Future<Map<String, dynamic>> _fileCall(
+    Future<http.Response> Function() call, {
+    int bodyLength = 0,
   }) async {
     try {
-      final headers = await _getHeaders(businessId);
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/business/upload-logo'),
-            headers: headers,
-            body: jsonEncode({'logo': logoData}),
-          )
-          .timeout(const Duration(seconds: 30));
-      return jsonDecode(response.body);
+      // Large files need longer on a slow connection (about 50 KB a second).
+      final response = await call().timeout(
+        Duration(seconds: 90 + bodyLength ~/ 50000),
+      );
+      final status = {'statusCode': response.statusCode};
+      try {
+        return {...jsonDecode(response.body) as Map<String, dynamic>, ...status};
+      } catch (_) {
+        // A proxy in front of the server answers in HTML.
+        return {'success': false, ...status};
+      }
     } catch (e) {
       return {'success': false, 'message': e.toString()};
     }
   }
 
-  /// Phase 8: Upload Business Digital Signature
-  static Future<Map<String, dynamic>> uploadBusinessSignature({
-    required String signatureData,
-    String? businessId,
-  }) async {
-    try {
-      final headers = await _getHeaders(businessId);
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/business/upload-signature'),
+  /// [owner] and [kind] as in FileOwner. The logo and signature keep the
+  /// endpoints that released app versions use.
+  static Future<Map<String, dynamic>> uploadFile(
+    String owner,
+    String id,
+    String kind,
+    String body,
+    String businessId,
+  ) => _fileCall(() async {
+    final headers = await _getHeaders(businessId);
+    return owner == 'business'
+        ? http.post(
+            Uri.parse('$baseUrl/business/upload-$kind'),
             headers: headers,
-            body: jsonEncode({'signature': signatureData}),
+            body: body,
           )
-          .timeout(const Duration(seconds: 30));
-      return jsonDecode(response.body);
-    } catch (e) {
-      return {'success': false, 'message': e.toString()};
-    }
-  }
+        : http.put(
+            Uri.parse('$baseUrl/files/$owner/$id/$kind'),
+            headers: headers,
+            body: body,
+          );
+  }, bodyLength: body.length);
+
+  static Future<Map<String, dynamic>> deleteFile(
+    String owner,
+    String id,
+    String kind,
+    String businessId,
+  ) => _fileCall(
+    () async => http.delete(
+      Uri.parse('$baseUrl/files/$owner/$id/$kind'),
+      headers: await _getDeleteHeaders(businessId),
+    ),
+  );
+
+  static Future<Map<String, dynamic>> fetchFiles(String owner, String id) =>
+      _fileCall(
+        () async => http.get(
+          Uri.parse('$baseUrl/files/$owner/$id'),
+          headers: await _getHeaders(),
+        ),
+      );
+
+  static Future<Map<String, dynamic>> downloadFile(
+    String owner,
+    String id,
+    String kind,
+  ) => _fileCall(
+    () async => http.get(
+      Uri.parse('$baseUrl/files/$owner/$id/$kind'),
+      headers: await _getHeaders(),
+    ),
+    bodyLength: 20 * 1024 * 1024, // Up to this much comes back.
+  );
 
   // ==========================================
   // PHASE 9: NOTIFICATIONS & PAYMENT REMINDERS

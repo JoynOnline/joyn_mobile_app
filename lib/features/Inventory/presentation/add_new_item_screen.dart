@@ -14,6 +14,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/tax_rates.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/file_upload_service.dart';
+import '../../../core/services/photo_picker.dart';
+import '../../../core/widgets/upload_message.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/utils/uuid_helper.dart';
@@ -1191,6 +1194,9 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
   int _currentCodePage = 0;
 
   String? _photoPath;
+
+  /// Why the last picked photo was not used. Shown below the photo box.
+  String? _photoError;
   static const double _standardPhotoSize = 180;
   bool _isSaving = false;
 
@@ -1208,6 +1214,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     _itemNameController.addListener(_onPriceChanged);
 
     _loadCategoriesAndLocations();
+
   }
 
   Future<void> _loadCategoriesAndLocations() async {
@@ -1224,8 +1231,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       if (_isEditMode) {
         await _prefillFromExistingItem();
       }
-
-      if (mounted) setState(() {});
+      if (!mounted) return;
 
       // Background cloud sync for locations so Web-added locations appear
       _salesRepository.syncLocationsFromCloud().then((cloudLocs) {
@@ -1259,7 +1265,6 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       });
       if (_isEditMode) {
         await _prefillFromExistingItem();
-        if (mounted) setState(() {});
       }
     }
   }
@@ -2286,33 +2291,42 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _cropPhoto(String path) async {
+    if (!mounted) return;
+    setState(() => _photoError = null);
+    try {
+      await FileUploadService.checkImage(path);
+      if (!mounted) return;
+      final croppedPath = await showDialog<String>(
+        context: context,
+        useRootNavigator: false,
+        builder: (context) => ImageCropDialog(
+          imagePath: path,
+          title: 'Crop & Adjust Item Photo',
+        ),
+      );
+      if (croppedPath == null) return;
+      final stored = await FileUploadService.storePhoto(croppedPath);
+      if (mounted) setState(() => _photoPath = stored);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _photoError = FileUploadService.reasonFor(e));
+    }
+  }
+
   Future<void> _pickAndCropPhoto(ImageSource source) async {
     try {
-      final picker = ImagePicker();
-      final image = await picker.pickImage(
+      final image = await PhotoPicker.pickImage(
+        context,
         source: source,
         imageQuality: 90,
         maxWidth: 1600,
         maxHeight: 1600,
       );
-      if (image == null || !mounted) return;
-
-      final String? croppedPath = await showDialog<String>(
-        context: context,
-        useRootNavigator: false,
-        builder: (context) => ImageCropDialog(
-          imagePath: image.path,
-          title: 'Crop & Adjust Item Photo',
-        ),
-      );
-      if (croppedPath != null && mounted) {
-        setState(() => _photoPath = croppedPath);
-      }
-    } catch (_) {
+      if (image != null) await _cropPhoto(image.path);
+    } catch (e) {
       if (!mounted) return;
-      ToastService.show(
-        source == ImageSource.camera ? 'Unable to open camera.' : 'Unable to open gallery.',
-      );
+      setState(() => _photoError = FileUploadService.reasonFor(e));
     }
   }
 
@@ -2407,18 +2421,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
                     onTap: () async {
                       Navigator.pop(sheetContext);
                       final path = _photoPath;
-                      if (path == null || !mounted) return;
-                      final croppedPath = await showDialog<String>(
-                        context: context,
-                        useRootNavigator: false,
-                        builder: (context) => ImageCropDialog(
-                          imagePath: path,
-                          title: 'Crop & Adjust Item Photo',
-                        ),
-                      );
-                      if (croppedPath != null && mounted) {
-                        setState(() => _photoPath = croppedPath);
-                      }
+                      if (path != null) await _cropPhoto(path);
                     },
                   ),
                   _buildSheetTile(
@@ -5129,6 +5132,11 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
               ),
             ),
           ),
+        ),
+        PhotoUploadMessage(
+          owner: FileOwner.item,
+          id: widget.existingItem?.id,
+          error: _photoError,
         ),
         const SizedBox(height: 10),
         Text(

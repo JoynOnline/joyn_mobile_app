@@ -8,6 +8,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/file_upload_service.dart';
+import '../../../core/services/photo_picker.dart';
+import '../../../core/widgets/upload_message.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/utils/uuid_helper.dart';
 import '../../../core/widgets/joyn_button.dart';
@@ -173,8 +176,6 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   final _gstNumberController = TextEditingController();
   final _placeOfSupplyController = TextEditingController();
 
-  final ImagePicker _imagePicker = ImagePicker();
-
   late PartySaveMode _saveMode = widget.initialSaveMode;
   PartyType _partyType = PartyType.customer;
   PriorityLevel _priorityLevel = PriorityLevel.medium;
@@ -184,6 +185,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   int _selectedDetailTab = 0;
 
   File? _photoFile;
+
+  /// Why the last picked photo was not used. Shown below the photo box.
+  String? _photoError;
   int? _selectedAvatarIndex;
 
   final List<String> _categories = ['Retail', 'Wholesale', 'Distributor'];
@@ -472,46 +476,54 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     );
   }
 
+  Future<void> _usePhoto(String path) async {
+    if (!mounted) return;
+    setState(() => _photoError = null);
+    try {
+      await FileUploadService.checkImage(path);
+      if (!mounted) return;
+      final cropped = await _cropImage(path);
+      if (cropped == null) return;
+      final stored = await FileUploadService.storePhoto(cropped.path);
+      if (!mounted) return;
+      setState(() {
+        _photoFile = File(stored);
+        _selectedAvatarIndex = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _photoError = FileUploadService.reasonFor(e));
+    }
+  }
+
   Future<void> _pickImageFromCamera() async {
     try {
-      final XFile? image = await _imagePicker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: ImageSource.camera,
         imageQuality: 90,
         maxWidth: 1600,
       );
-      if (image == null) return;
-      final cropped = await _cropImage(image.path);
-      if (cropped != null && mounted) {
-        setState(() {
-          _photoFile = cropped;
-          _selectedAvatarIndex = null;
-        });
-      }
+      if (image != null) await _usePhoto(image.path);
     } catch (e) {
       if (mounted) {
-        ToastService.show('Could not open camera: $e');
+        setState(() => _photoError = FileUploadService.reasonFor(e));
       }
     }
   }
 
   Future<void> _pickImageFromGallery() async {
     try {
-      final XFile? image = await _imagePicker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: ImageSource.gallery,
         imageQuality: 90,
         maxWidth: 1600,
       );
-      if (image == null) return;
-      final cropped = await _cropImage(image.path);
-      if (cropped != null && mounted) {
-        setState(() {
-          _photoFile = cropped;
-          _selectedAvatarIndex = null;
-        });
-      }
+      if (image != null) await _usePhoto(image.path);
     } catch (e) {
       if (mounted) {
-        ToastService.show('Could not open gallery: $e');
+        setState(() => _photoError = FileUploadService.reasonFor(e));
       }
     }
   }
@@ -1626,6 +1638,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       child: Column(
         children: [
           Center(child: _buildPhotoPicker()),
+          PhotoUploadMessage(
+            owner: FileOwner.party,
+            id: _existingPartyId,
+            error: _photoError,
+          ),
           const SizedBox(height: 20),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

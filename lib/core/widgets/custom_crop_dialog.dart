@@ -73,11 +73,23 @@ class _CustomCropDialogState extends State<CustomCropDialog> {
     _loadImage();
   }
 
+  @override
+  void dispose() {
+    // Not left to the garbage collector: a photo takes several MB.
+    _image?.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadImage() async {
     final bytes = await widget.imageFile.readAsBytes();
     final codec = await ui.instantiateImageCodec(bytes);
     final frame = await codec.getNextFrame();
     final image = frame.image;
+    codec.dispose();
+    if (!mounted) {
+      image.dispose();
+      return;
+    }
 
     final displayRect = _computeContainRect(
       const Size(_boxWidth, _boxHeight),
@@ -307,7 +319,9 @@ class _CustomCropDialogState extends State<CustomCropDialog> {
       );
       final picture = recorder.endRecording();
       final outputImage = await picture.toImage(outW.round(), outH.round());
+      picture.dispose();
       final byteData = await outputImage.toByteData(format: ui.ImageByteFormat.png);
+      outputImage.dispose();
 
       if (byteData == null) {
         if (mounted) Navigator.pop(context);

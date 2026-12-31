@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:joyn/core/services/toast_service.dart';
+import 'package:joyn/core/services/file_upload_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -776,14 +778,32 @@ class _PartyListScreenState extends State<PartyListScreen> {
   void initState() {
     super.initState();
     _loadParties();
+    // Shows party photos as they finish downloading.
+    _photoChanges = FileUploadService.changes
+        .where((owner) => owner == FileOwner.party)
+        .listen((_) => _refreshFromPhone());
   }
 
   @override
   void dispose() {
+    _photoChanges?.cancel();
     _nameCtrl.dispose();
     _cityCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
+  }
+
+  StreamSubscription<String>? _photoChanges;
+
+  Future<void> _refreshFromPhone() async {
+    final parties = await _salesRepository.getParties();
+    final balances = await _salesRepository.getAllPartyBalances();
+    if (!mounted) return;
+    setState(() {
+      _parties = parties;
+      _balances = balances;
+      _applyFilters();
+    });
   }
 
   Future<void> _loadParties() async {
@@ -846,24 +866,8 @@ class _PartyListScreenState extends State<PartyListScreen> {
               updated = true;
             }
           }
-          if (updated && mounted) {
-            final refreshed = await _salesRepository.getParties();
-            final balancesRefreshed = await _salesRepository.getAllPartyBalances();
-
-            final Map<String, PartyModel> refMap = {};
-            for (final p in refreshed) {
-              final key = p.name.trim().toLowerCase();
-              if (!refMap.containsKey(key)) {
-                refMap[key] = p;
-              }
-            }
-
-            setState(() {
-              _parties = refMap.values.toList();
-              _balances = balancesRefreshed;
-              _applyFilters();
-            });
-          }
+          if (await _salesRepository.syncPartyPhotos(rawList)) updated = true;
+          if (updated) await _refreshFromPhone();
         }
       }).catchError((err) {
         debugPrint('Remote fetch parties error: $err');

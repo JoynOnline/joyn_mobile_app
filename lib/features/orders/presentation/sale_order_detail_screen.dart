@@ -15,6 +15,8 @@ import '../../../core/services/api_service.dart';
 import 'package:joyn/features/invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/services/file_upload_service.dart';
+import 'widgets/order_attachments.dart';
 
 class _P {
   static const double rMd = 14;
@@ -465,6 +467,10 @@ class _SaleOrderDetailScreenState extends State<SaleOrderDetailScreen> {
                         delayMs: 240, child: _buildAdditionalSection()),
                   ],
                   const SizedBox(height: 12),
+                  OrderAttachmentsSection(
+                    owner: FileOwner.sale,
+                    orderId: _order.id,
+                  ),
                   _AnimatedEntry(
                       delayMs: 300, child: _buildMetaSection()),
                   const SizedBox(height: 16),

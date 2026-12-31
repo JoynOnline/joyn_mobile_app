@@ -1,3 +1,4 @@
+import { withoutPhotoData } from '../utils/file.utils.js';
 import { getDbPool } from '../db/connection.js';
 
 export async function performAutoBackupForBusiness(businessId: string): Promise<any> {
@@ -37,13 +38,13 @@ export async function performAutoBackupForBusiness(businessId: string): Promise<
     phase: 12,
     exportedAt: new Date().toISOString(),
     business: bizRes.rows[0] || null,
-    items: itemsRes.rows,
-    parties: partiesRes.rows,
+    items: withoutPhotoData(itemsRes.rows),
+    parties: withoutPhotoData(partiesRes.rows),
     salesOrders: salesRes.rows,
     purchaseOrders: purchasesRes.rows,
     payments: paymentsRes.rows,
     expenses: expensesRes.rows,
-    teamMembers: teamRes.rows,
+    teamMembers: withoutPhotoData(teamRes.rows),
     quotations: quotationsRes.rows,
     creditNotes: creditNotesRes.rows,
     debitNotes: debitNotesRes.rows,

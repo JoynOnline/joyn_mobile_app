@@ -13,6 +13,8 @@ import 'add_purchase_order_screen.dart';
 import 'package:joyn/features/invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/services/file_upload_service.dart';
+import 'widgets/order_attachments.dart';
 import 'widgets/order_list_widgets.dart';
 
 // ==================== Premium Helpers ====================
@@ -382,6 +384,10 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                   _AnimatedEntry(
                       delayMs: 180, child: _buildSummarySection()),
                   const SizedBox(height: 12),
+                  OrderAttachmentsSection(
+                    owner: FileOwner.purchase,
+                    orderId: _order.id,
+                  ),
                   _AnimatedEntry(delayMs: 240, child: _buildMetaSection()),
                   const SizedBox(height: 16),
                 ],
