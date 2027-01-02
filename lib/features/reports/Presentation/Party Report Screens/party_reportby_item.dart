@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:joyn/core/theme/joyn_typography.dart';
@@ -481,7 +482,6 @@ class _PartyReportByItemScreenState extends State<PartyReportByItemScreen> {
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final r = sortedRows[index];
-        final initials = r.partyName.isNotEmpty ? r.partyName[0].toUpperCase() : '?';
 
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
@@ -513,30 +513,7 @@ class _PartyReportByItemScreenState extends State<PartyReportByItemScreen> {
               child: Row(
                 children: [
                   // Avatar
-                  Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          JoynColors.primary.withValues(alpha: 0.1),
-                          JoynColors.primary.withValues(alpha: 0.05),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      initials,
-                      style: JoynTypography.bodyLarge.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: JoynColors.primary,
-                      ),
-                    ),
-                  ),
+                  ProfileAvatar(r.partyName, size: 40),
                   const SizedBox(width: 12),
                   // Party Name
                   Expanded(

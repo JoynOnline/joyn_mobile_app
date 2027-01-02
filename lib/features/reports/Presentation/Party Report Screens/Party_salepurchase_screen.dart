@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:joyn/core/theme/joyn_typography.dart';
@@ -452,7 +453,6 @@ class _SalePurchaseByPartyScreenState extends State<SalePurchaseByPartyScreen> {
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final entry = entries[index];
-        final initials = entry.partyName.isNotEmpty ? entry.partyName[0].toUpperCase() : '?';
 
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
@@ -489,30 +489,7 @@ class _SalePurchaseByPartyScreenState extends State<SalePurchaseByPartyScreen> {
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              JoynColors.primary.withValues(alpha: 0.1),
-                              JoynColors.primary.withValues(alpha: 0.05),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          initials,
-                          style: JoynTypography.bodyLarge.copyWith(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: JoynColors.primary,
-                          ),
-                        ),
-                      ),
+                      ProfileAvatar(entry.partyName, size: 42),
                       const SizedBox(width: 12),
 
                       Expanded(

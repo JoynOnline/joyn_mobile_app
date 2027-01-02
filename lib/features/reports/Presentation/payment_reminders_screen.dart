@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -571,18 +572,7 @@ class _PaymentRemindersScreenState extends State<PaymentRemindersScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: const Color(0xFFEEF2FF),
-                child: Text(
-                  debtor.name.isNotEmpty ? debtor.name[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: Color(0xFF4338CA),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
+              ProfileAvatar(debtor.name, size: 40),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:intl/intl.dart';
 import 'package:joyn/core/theme/joyn_typography.dart';
 import 'package:joyn/core/theme/joyn_colors.dart';
@@ -340,16 +341,7 @@ class _AllPartyReportScreenState extends State<AllPartyReportScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   child: Row(
                     children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(color: JoynColors.chipBackground, shape: BoxShape.circle),
-                        child: Text(
-                          p.name.substring(0, 1).toUpperCase(),
-                          style: JoynTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
+                      ProfileAvatar(p.name, size: 38),
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 3,

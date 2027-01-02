@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -725,23 +726,7 @@ class _TeamMemberActivityLogScreenState
                       ),
                     ],
                   ),
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      widget.member.name.isNotEmpty
-                          ? widget.member.name[0].toUpperCase()
-                          : '?',
-                      style: JoynTypography.titleMedium.copyWith(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        color: JoynColors.primary,
-                      ),
-                    ),
-                  ),
+                  child: ProfileAvatar(widget.member.name, size: 57, photo: widget.member.photoPath),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

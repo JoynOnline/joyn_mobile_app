@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:joyn/core/services/toast_service.dart';
 import 'package:joyn/core/services/file_upload_service.dart';
 import 'package:flutter/rendering.dart';
@@ -2341,30 +2342,8 @@ class _BusinessProfileScreenState
     );
   }
 
-  Widget _buildTileAvatarContent(TeamMemberModel member) {
-    final path = member.photoPath;
-
-    if (path != null && path.startsWith(kAvatarPrefix)) {
-      final index = int.tryParse(path.substring(kAvatarPrefix.length)) ?? 0;
-      final preset = kPresetAvatars[index % kPresetAvatars.length];
-      return buildPresetAvatarWidget(preset, iconSize: 20, emojiSize: 24);
-    }
-
-    if (path != null && path.isNotEmpty && File(path).existsSync()) {
-      return Image.file(File(path), fit: BoxFit.cover);
-    }
-
-    return Center(
-      child: Text(
-        member.name.isNotEmpty ? member.name[0].toUpperCase() : '?',
-        style: JoynTypography.bodyLarge.copyWith(
-          fontWeight: FontWeight.w800,
-          color: JoynColors.primary,
-          fontSize: 17,
-        ),
-      ),
-    );
-  }
+  Widget _buildTileAvatarContent(TeamMemberModel member) =>
+      ProfileAvatar(member.name, size: 46, photo: member.photoPath);
 
   Widget _buildTileActionButton({
     required IconData icon,

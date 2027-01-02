@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:joyn/core/theme/joyn_typography.dart';
@@ -479,7 +480,6 @@ class _BillWiseProfitScreenState extends State<BillWiseProfitScreen> {
       itemBuilder: (context, index) {
         final b = bills[index];
         final isProfit = b.profitLoss >= 0;
-        final initials = b.partyName.isNotEmpty ? b.partyName[0].toUpperCase() : '?';
 
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
@@ -517,34 +517,7 @@ class _BillWiseProfitScreenState extends State<BillWiseProfitScreen> {
                   child: Row(
                     children: [
                       // Avatar
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              isProfit
-                                  ? JoynColors.success.withValues(alpha: 0.1)
-                                  : JoynColors.error.withValues(alpha: 0.1),
-                              isProfit
-                                  ? JoynColors.success.withValues(alpha: 0.05)
-                                  : JoynColors.error.withValues(alpha: 0.05),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          initials,
-                          style: JoynTypography.bodyLarge.copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: isProfit ? JoynColors.success : JoynColors.error,
-                          ),
-                        ),
-                      ),
+                      ProfileAvatar(b.partyName, size: 40),
                       const SizedBox(width: 10),
                       // Party Info
                       Expanded(

@@ -1,9 +1,10 @@
 // lib/features/transactions/presentation/widgets/transaction_list_item.dart
 //
-// Flat Google Pay-style row: initial avatar, party name, "type · date",
+// Flat Google Pay-style row: party avatar, party name, "type · date",
 // signed amount and payment status. Incoming money is green with a plus sign.
 
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 
 import '../../models/transaction_models.dart';
 import 'txn_style.dart';
@@ -13,11 +14,6 @@ class TransactionListTile extends StatelessWidget {
   final VoidCallback onTap;
 
   const TransactionListTile({super.key, required this.item, required this.onTap});
-
-  String get _initial {
-    final name = item.partyName.trim();
-    return name.isEmpty ? '?' : name.substring(0, 1).toUpperCase();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,14 +26,7 @@ class TransactionListTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: const Color(0xFFF1F3F5),
-              child: Text(
-                _initial,
-                style: txnText(size: 16, weight: FontWeight.w700, color: TxnColors.text),
-              ),
-            ),
+            ProfileAvatar(item.partyName, size: 44),
             const SizedBox(width: 14),
             Expanded(
               child: Column(

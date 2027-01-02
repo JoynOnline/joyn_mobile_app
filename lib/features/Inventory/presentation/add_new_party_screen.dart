@@ -17,6 +17,7 @@ import '../../../core/widgets/joyn_button.dart';
 import '../../../core/widgets/custom_crop_dialog.dart';
 import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
+import 'package:joyn/features/Inventory/widgets/profile_picker.dart';
 import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import '../../../core/utils/EmailValidator.dart';
 import '../../../core/utils/mobile_number_utility.dart';
@@ -531,103 +532,21 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     }
   }
 
-  void _pickPhoto() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4.5,
-                margin: const EdgeInsets.only(top: 14, bottom: 14),
-                decoration: BoxDecoration(
-                  color: JoynColors.border,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 20, bottom: 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Add Photo',
-                    style: JoynTypography.titleMedium.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-              _buildPhotoSourceTile(Icons.photo_camera_rounded, 'Camera', () {
-                Navigator.pop(context);
-                _pickImageFromCamera();
-              }),
-              _buildPhotoSourceTile(Icons.photo_library_rounded, 'Gallery', () {
-                Navigator.pop(context);
-                _pickImageFromGallery();
-              }),
-              _buildPhotoSourceTile(
-                Icons.face_retouching_natural_rounded,
-                'Avatar',
-                () {
-                  Navigator.pop(context);
-                  _showAvatarPicker();
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPhotoSourceTile(
-    IconData icon,
-    String label,
-    VoidCallback onTap,
-  ) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: JoynColors.primary.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Icon(icon, size: 19, color: JoynColors.primary),
-            ),
-            const SizedBox(width: 14),
-            Text(
-              label,
-              style: JoynTypography.bodyLarge.copyWith(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const Spacer(),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: JoynColors.secondaryText.withValues(alpha: 0.5),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _pickPhoto() async {
+    final source = await chooseProfileSource(context);
+    if (!mounted || source == null) return;
+    if (source == ProfileSource.camera) {
+      await _pickImageFromCamera();
+    } else if (source == ProfileSource.gallery) {
+      await _pickImageFromGallery();
+    } else if (source == ProfileSource.avatar) {
+      final index = await chooseProfileAvatar(context, _selectedAvatarIndex);
+      if (!mounted || index == null) return;
+      setState(() {
+        _selectedAvatarIndex = index;
+        _photoFile = null;
+      });
+    }
   }
 
   Widget _buildPhotoPicker() {
@@ -734,130 +653,6 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showAvatarPicker() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4.5,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: JoynColors.border,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
-              Text(
-                'Choose an Avatar',
-                style: JoynTypography.titleMedium.copyWith(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 14,
-                runSpacing: 14,
-                children: List.generate(kPartyAvatarOptions.length, (index) {
-                  final option = kPartyAvatarOptions[index];
-                  final selected = _selectedAvatarIndex == index;
-                  return GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() {
-                        _selectedAvatarIndex = index;
-                        _photoFile = null;
-                      });
-                      Navigator.pop(context);
-                    },
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          width: 62,
-                          height: 62,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: option.gradient,
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            border: selected
-                                ? Border.all(
-                                    color: JoynColors.primary,
-                                    width: 2.5,
-                                  )
-                                : Border.all(
-                                    color: Colors.transparent,
-                                    width: 2.5,
-                                  ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: option.gradient.last.withValues(
-                                  alpha: 0.32,
-                                ),
-                                blurRadius: 12,
-                                offset: const Offset(0, 5),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: ClipOval(
-                            child: Image.asset(
-                              option.assetPath,
-                              width: 56,
-                              height: 56,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                        if (selected)
-                          Positioned(
-                            bottom: -4,
-                            right: -4,
-                            child: Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: JoynColors.primary,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.check_rounded,
-                                color: Colors.white,
-                                size: 12,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                }),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

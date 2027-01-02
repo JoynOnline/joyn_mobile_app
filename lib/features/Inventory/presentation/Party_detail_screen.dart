@@ -1186,30 +1186,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       );
     }
 
-    return Container(
-      width: 52,
-      height: 52,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        _party.name.isNotEmpty ? _party.name[0].toUpperCase() : '?',
-        style: JoynTypography.titleMedium.copyWith(
-          fontSize: 21,
-          fontWeight: FontWeight.w900,
-          color: JoynColors.primary,
-        ),
-      ),
-    );
+    return ProfileAvatar(_party.name, size: 52);
   }
 
   Widget _buildHeroPill(IconData icon, String text) {

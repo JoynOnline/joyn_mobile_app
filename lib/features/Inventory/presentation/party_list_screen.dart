@@ -854,6 +854,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
                 city: pMap['city']?.toString() ?? '',
                 partyType: (pMap['party_type'] ?? pMap['type'] ?? 'customer').toString(),
                 priorityLevel: (pMap['priority_level'] ?? 'medium').toString(),
+                avatarIndex: int.tryParse((pMap['avatarIndex'] ?? pMap['avatar_index']).toString()),
                 photoPath: '',
                 createdAt: DateTime.tryParse(pMap['created_at']?.toString() ?? '') ?? DateTime.now(),
                 openingBalance: (pMap['opening_balance'] as num?)?.toDouble() ?? 0,
@@ -1054,15 +1055,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                   child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: JoynColors.primary.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.person_outline_rounded,
-                            size: 18, color: JoynColors.primary),
-                      ),
+                      _buildPartyAvatar(party, size: 34),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -2524,37 +2517,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
       );
     }
 
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            JoynColors.primary.withValues(alpha: 0.14),
-            JoynColors.primary.withValues(alpha: 0.26),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(size * 0.32),
-        border: Border.all(
-            color: Colors.white.withValues(alpha: 0.75), width: 1.6),
-        boxShadow: [
-          BoxShadow(
-              color: JoynColors.primary.withValues(alpha: 0.14),
-              blurRadius: 10,
-              offset: const Offset(0, 3)),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        party.name.isNotEmpty ? party.name[0].toUpperCase() : '?',
-        style: JoynTypography.titleMedium.copyWith(
-            fontSize: size * 0.42,
-            fontWeight: FontWeight.w800,
-            color: JoynColors.primary),
-      ),
-    );
+    return ProfileAvatar(party.name, size: size);
   }
 
   Color _priorityStripeColor(PartyModel party) {

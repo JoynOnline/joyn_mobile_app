@@ -1,6 +1,7 @@
 // lib/features/dashboard/presentation/dashboard_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2050,15 +2051,7 @@ class _PartyPickerSheetState extends State<_PartyPickerSheet> {
                         final p = _filtered[i];
                         final phone = p.contactNumber;
                         return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: JoynColors.primary.withValues(
-                              alpha: 0.1,
-                            ),
-                            child: const Icon(
-                              Icons.person_outline_rounded,
-                              color: JoynColors.primary,
-                            ),
-                          ),
+                          leading: ProfileAvatar(p.name, size: 40, index: p.avatarIndex, photo: p.photoPath),
                           title: Text(
                             p.name,
                             style: JoynTypography.bodyLarge.copyWith(

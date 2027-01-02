@@ -13,7 +13,8 @@ import '../../../../core/theme/joyn_typography.dart';
 import '../../../../core/utils/mobile_number_utility.dart';
 import '../../../../core/widgets/joyn_international_phone_field.dart';
 import '../../../team_management/models/team_member_model.dart';
-import '../../../inventory/widgets/avatar.dart';
+import 'package:joyn/features/Inventory/widgets/profile_picker.dart';
+import '../../../Inventory/widgets/avatar.dart';
 import 'create_role_dialog.dart';
 import 'image_crop_dialog.dart';
 
@@ -336,23 +337,20 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
   }
 
   Future<void> _showAvatarPicker() async {
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => _AvatarPickerSheet(currentPath: _photoPath),
-    );
-
-    if (result == null) return;
-
-    if (result == 'camera' || result == 'gallery') {
-      await _pickPhoto(
-        result == 'camera' ? ImageSource.camera : ImageSource.gallery,
-      );
-    } else if (result == 'remove') {
+    final source = await chooseProfileSource(context, allowRemove: _photoPath != null);
+    if (!mounted || source == null) return;
+    if (source == ProfileSource.camera || source == ProfileSource.gallery) {
+      await _pickPhoto(source == ProfileSource.camera ? ImageSource.camera : ImageSource.gallery);
+    } else if (source == ProfileSource.remove) {
       setState(() => _photoPath = null);
     } else {
-      setState(() => _photoPath = result);
+      final path = _photoPath;
+      final current = path != null && path.startsWith(kAvatarPrefix)
+          ? int.tryParse(path.substring(kAvatarPrefix.length))
+          : null;
+      final index = await chooseProfileAvatar(context, current);
+      if (!mounted || index == null) return;
+      setState(() => _photoPath = '$kAvatarPrefix$index');
     }
   }
 
@@ -1286,252 +1284,6 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
                     ),
                   ),
                 ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// =====================================================================
-// AVATAR PICKER SHEET
-// =====================================================================
-class _AvatarPickerSheet extends StatelessWidget {
-  final String? currentPath;
-
-  const _AvatarPickerSheet({required this.currentPath});
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFD1D5DB),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Member Photo',
-              style: JoynTypography.titleMedium.copyWith(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Take a photo, choose from gallery, or pick an avatar',
-              style: JoynTypography.bodyMedium.copyWith(
-                fontSize: 13,
-                color: JoynColors.secondaryText,
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            Row(
-              children: [
-                Expanded(
-                  child: _sourceButton(
-                    context,
-                    icon: Icons.camera_alt_rounded,
-                    title: 'Camera',
-                    subtitle: 'Take photo',
-                    color: const Color(0xFF0284C7),
-                    onTap: () => Navigator.pop(context, 'camera'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _sourceButton(
-                    context,
-                    icon: Icons.photo_library_rounded,
-                    title: 'Gallery',
-                    subtitle: 'Choose photo',
-                    color: const Color(0xFFC0202B),
-                    onTap: () => Navigator.pop(context, 'gallery'),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 22),
-
-            Row(
-              children: [
-                Container(
-                  width: 3,
-                  height: 12,
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    gradient: _P.gradient(JoynColors.primary),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-                Text(
-                  'CHOOSE AN AVATAR',
-                  style: JoynTypography.caption.copyWith(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: JoynColors.secondaryText,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            Wrap(
-              spacing: 14,
-              runSpacing: 14,
-              children: List.generate(kPresetAvatars.length, (index) {
-                final preset = kPresetAvatars[index];
-                final identifier = '$kAvatarPrefix$index';
-                final isSelected = currentPath == identifier;
-
-                return GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.pop(context, identifier);
-                  },
-                  child: Container(
-                    width: 58,
-                    height: 58,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isSelected ? preset.color : Colors.transparent,
-                        width: 2.5,
-                      ),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: preset.color.withValues(alpha: 0.35),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ]
-                          : _P.hairlineShadow,
-                    ),
-                    child: buildPresetAvatarWidget(
-                      preset,
-                      iconSize: 26,
-                      emojiSize: 26,
-                    ),
-                  ),
-                );
-              }),
-            ),
-
-            if (currentPath != null) ...[
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context, 'remove'),
-                  child: Text(
-                    'Remove Photo',
-                    style: JoynTypography.bodyMedium.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: JoynColors.error,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(
-                  'Cancel',
-                  style: JoynTypography.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: JoynColors.secondaryText,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _sourceButton(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return _Pressable(
-      scale: 0.96,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFE5E7EB), width: 1.2),
-          boxShadow: _P.softShadow,
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    color.withValues(alpha: 0.18),
-                    color.withValues(alpha: 0.08),
-                  ],
-                ),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: color.withValues(alpha: 0.20),
-                  width: 1,
-                ),
-              ),
-              child: Icon(icon, color: color, size: 22),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: JoynTypography.bodyMedium.copyWith(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: JoynTypography.caption.copyWith(
-                fontSize: 10.5,
-                color: JoynColors.secondaryText,
               ),
             ),
           ],
