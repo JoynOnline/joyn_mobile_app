@@ -9,10 +9,12 @@ import '../../../core/models/user_business_model.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/otp_autofill_service.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/services/mobile_attribution_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../business_profile/models/business_profile_model.dart';
 import '../../../core/services/analytics_service.dart';
+import '../../../core/services/auth_analytics_resolver.dart';
 
 class AuthState {
   final bool isLoggedIn;
@@ -240,37 +242,32 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _initStorage();
   }
 
-  String? _analyticsUserId(Map<String, dynamic> result) {
-    final rawUser = result['user'];
-    final user = rawUser is Map
-        ? Map<String, dynamic>.from(rawUser)
-        : <String, dynamic>{};
-    final candidate =
-        result['userId'] ??
-        result['user_id'] ??
-        result['uid'] ??
-        user['id'] ??
-        user['userId'] ??
-        user['user_id'] ??
-        user['uid'];
-    final userId = candidate?.toString().trim() ?? '';
-    return userId.isEmpty ? null : userId;
-  }
-
+  /// Call only after a successful auth response. Sets the Firebase user ID to
+  /// the backend user ID, then fires exactly one of `sign_up` or `login`.
   Future<void> _recordAuthAnalytics({
     required Map<String, dynamic> result,
     required String method,
   }) async {
-    final analyticsUserId = _analyticsUserId(result);
-    await AnalyticsService.setUserId(analyticsUserId);
+    final decision = resolveAuthAnalytics(result);
+    if (decision.warning != null) {
+      debugPrint('[Auth Analytics] method=$method ${decision.warning}');
+    }
 
-    final isNewUser = result['isNewUser'];
-    if (analyticsUserId == null || isNewUser is! bool) return;
+    await AnalyticsService.setUserId(decision.userId);
 
-    if (isNewUser) {
-      await AnalyticsService.logSignUp(method: method, userId: analyticsUserId);
-    } else {
-      await AnalyticsService.logLogin(method: method, userId: analyticsUserId);
+    switch (decision.event) {
+      case AuthAnalyticsEvent.signUp:
+        await AnalyticsService.logSignUp(
+          method: method,
+          userId: decision.userId,
+        );
+      case AuthAnalyticsEvent.login:
+        await AnalyticsService.logLogin(
+          method: method,
+          userId: decision.userId,
+        );
+      case AuthAnalyticsEvent.none:
+        break;
     }
   }
 
@@ -388,9 +385,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }) async {
     debugPrint('VERIFY OTP METHOD CALLED');
 
-    final result = await ApiService.verifyOtp(state.phoneNumber, otp);
+    final attribution = await MobileAttributionService.instance.getPayload();
+    final analytics = await AnalyticsService.appInstanceIdPayload();
+    final result = await ApiService.verifyOtp(
+      state.phoneNumber,
+      otp,
+      platform: MobileAttributionService.platformForCurrentDevice(),
+      attribution: attribution,
+      analytics: analytics,
+    );
 
     if (result['success'] == true) {
+      // Backend isNewUser decides; only a genuinely new user clears attribution.
+      await MobileAttributionService.instance.clearIfNewUser(result);
       await _recordAuthAnalytics(result: result, method: 'phone_otp');
 
       await completeLogin();
@@ -444,14 +451,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String email,
     String? displayName,
     String? photoUrl,
+    String? idToken,
     bool isSignUp = false,
   }) async {
+    final attribution = await MobileAttributionService.instance.getPayload();
+    final analytics = await AnalyticsService.appInstanceIdPayload();
     final result = await ApiService.googleAuth(
       email: email,
       displayName: displayName,
       photoUrl: photoUrl,
+      idToken: idToken,
+      platform: MobileAttributionService.platformForCurrentDevice(),
+      attribution: attribution,
+      analytics: analytics,
     );
     if (result['success'] == true) {
+      // Backend isNewUser decides; only a genuinely new user clears attribution.
+      await MobileAttributionService.instance.clearIfNewUser(result);
       await _recordAuthAnalytics(result: result, method: 'google');
       await completeLogin();
 

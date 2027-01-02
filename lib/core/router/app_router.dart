@@ -19,6 +19,9 @@ import 'package:joyn/features/business_profile/presentation/business_profile_scr
 import 'package:joyn/features/business_profile/presentation/team_member_activity_log_screen.dart';
 import 'package:joyn/features/business_profile/presentation/team_member_detail_screen.dart';
 import 'package:joyn/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:joyn/features/transactions/presentation/transaction_details_screen.dart';
+import 'package:joyn/features/transactions/presentation/transaction_history_screen.dart';
+import 'package:joyn/features/transactions/presentation/transaction_receipt_screen.dart';
 import 'package:joyn/features/orders/presentation/add_purchase_order_screen.dart';
 import 'package:joyn/features/orders/presentation/add_sale_order_screen.dart';
 import 'package:joyn/features/orders/presentation/sale_orders_list_screen.dart';
@@ -370,6 +373,39 @@ final GoRouter appRouter = GoRouter(
       pageBuilder: (context, state) => CustomTransitionPage(
         key: state.pageKey,
         child: const DebitNotesListScreen(),
+        transitionsBuilder: _slideTransition,
+      ),
+    ),
+    // ── Transaction History (list → details → receipt) ──
+    GoRoute(
+      path: '/transaction-history',
+      pageBuilder: (context, state) => CustomTransitionPage(
+        key: state.pageKey,
+        child: const TransactionHistoryScreen(),
+        transitionsBuilder: _slideTransition,
+      ),
+    ),
+    GoRoute(
+      path: '/transaction-details/:type/:id',
+      pageBuilder: (context, state) => CustomTransitionPage(
+        key: state.pageKey,
+        child: TransactionDetailsScreen(
+          type: state.pathParameters['type'] ?? '',
+          id: state.pathParameters['id'] ?? '',
+          businessId: state.uri.queryParameters['businessId'],
+        ),
+        transitionsBuilder: _slideTransition,
+      ),
+    ),
+    GoRoute(
+      path: '/transaction-receipt/:type/:id',
+      pageBuilder: (context, state) => CustomTransitionPage(
+        key: state.pageKey,
+        child: TransactionReceiptScreen(
+          type: state.pathParameters['type'] ?? '',
+          id: state.pathParameters['id'] ?? '',
+          businessId: state.uri.queryParameters['businessId'],
+        ),
         transitionsBuilder: _slideTransition,
       ),
     ),

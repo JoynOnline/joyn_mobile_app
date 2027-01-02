@@ -10,6 +10,7 @@ import '../data/sales_repository.dart';
 import 'add_sale_order_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/analytics_service.dart';
 // ⚠️ Adjust this import path to wherever InvoicePreviewScreen actually lives in your project.
 import 'package:joyn/features/invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
@@ -347,16 +348,30 @@ class _SaleOrderDetailScreenState extends State<SaleOrderDetailScreen> {
               tileColor: const Color(0xFFF8FAFC),
               onTap: () async {
                 Navigator.pop(ctx);
+                // Only the link lookup is guarded here, so a failed lookup falls
+                // back to the plain text without sharing twice.
+                String? whatsAppText;
                 try {
                   final res = await ApiService.getWhatsAppShareLink(_order.invoiceNo.toString());
                   if (res['success'] == true && res['whatsappText'] != null) {
-                    Share.share(res['whatsappText'], subject: 'Tax Invoice INV-${_order.invoiceNo}');
-                  } else {
-                    Share.share('Tax Invoice INV-${_order.invoiceNo}\nTotal: ₹${_order.totalAmount}');
+                    whatsAppText = res['whatsappText'].toString();
                   }
+                } catch (_) {}
+                final ShareResult result;
+                try {
+                  result = whatsAppText != null
+                      ? await Share.share(whatsAppText, subject: 'Tax Invoice INV-${_order.invoiceNo}')
+                      : await Share.share('Tax Invoice INV-${_order.invoiceNo}\nTotal: ₹${_order.totalAmount}');
                 } catch (_) {
-                  Share.share('Tax Invoice INV-${_order.invoiceNo}\nTotal: ₹${_order.totalAmount}');
+                  return;
                 }
+                // One event per tap, and only after the share sheet has resolved
+                // without the user dismissing it.
+                if (!AnalyticsService.wasShareCompleted(result)) return;
+                await AnalyticsService.logInvoiceShared(
+                  platform: AnalyticsService.platform,
+                  method: 'whatsapp',
+                );
               },
             ),
             const SizedBox(height: 10),

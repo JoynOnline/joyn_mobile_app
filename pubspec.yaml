@@ -36,7 +36,7 @@ dependencies:
   go_router: ^14.2.0
   video_player: ^2.8.6
   google_fonts: ^6.2.1
-  sms_autofill: ^2.4.0
+  sms_autofill: 2.5.0
   shared_preferences: ^2.2.3
   image_picker: ^1.1.2
   share_plus: ^10.0.2
@@ -65,6 +65,7 @@ dependencies:
   intl_phone_field: ^3.2.0
   in_app_update: ^5.0.0
   upgrader: ^13.8.0
+  app_links: ^7.2.2
 
 dev_dependencies:
   flutter_test:
