@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/label_model.dart';
 import '../services/canvas_rasterizer_service.dart';
@@ -51,8 +52,9 @@ class _PdfPrintScreenState extends State<PdfPrintScreen> {
           _fileName = result.files.first.name;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Loaded $_fileName for thermal printing')),
+          ToastService.show(
+            'Loaded $_fileName for thermal printing',
+            success: true,
           );
         }
       }
@@ -66,11 +68,10 @@ class _PdfPrintScreenState extends State<PdfPrintScreen> {
       _isAICropped = !_isAICropped;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_isAICropped ? 'AI Auto-Crop applied: whitespace margins trimmed!' : 'AI Crop disabled: original frame restored'),
-        duration: const Duration(seconds: 2),
-      ),
+    ToastService.show(
+      _isAICropped ? 'AI Auto-Crop applied: whitespace margins trimmed!' : 'AI Crop disabled: original frame restored',
+      color: ToastService.info,
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -282,8 +283,9 @@ class _PdfPrintScreenState extends State<PdfPrintScreen> {
                             icon: const Icon(Icons.crop, size: 20),
                             color: Colors.grey.shade700,
                             onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Manual drag crop box active')),
+                              ToastService.show(
+                                'Manual drag crop box active',
+                                color: ToastService.info,
                               );
                             },
                           ),

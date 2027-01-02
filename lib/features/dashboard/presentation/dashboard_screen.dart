@@ -1,6 +1,7 @@
 // lib/features/dashboard/presentation/dashboard_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -52,6 +53,11 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   int _bottomNavIndex = 0;
+  int _tabBeforeSales = 0;
+
+  void _returnFromSales() {
+    setState(() => _bottomNavIndex = _tabBeforeSales);
+  }
   bool _hasTriggeredPopup = false;
   int _unreadNotifications = 0;
 
@@ -386,11 +392,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (mounted) {
       Navigator.of(context, rootNavigator: true).pop();
       if (res['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Account and all businesses deleted permanently.'),
-            behavior: SnackBarBehavior.floating,
-          ),
+        ToastService.show(
+          'Account and all businesses deleted permanently.',
+          success: true,
         );
         context.go('/onboarding');
       } else {
@@ -463,7 +467,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     // ── Step 2: No parties → prompt to add one
     if (parties.isEmpty) {
-      _showSnack('No parties found. Add a party first.', isError: false);
+      _showSnack('No parties found. Add a party first.', isError: true);
       return;
     }
 
@@ -592,7 +596,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         break;
       case 1:
         body = authState.permissions.accessSales
-            ? const SaleOrdersListScreen()
+            ? SaleOrdersListScreen(onBack: _returnFromSales)
             : _buildAccessDeniedView('Sales', authState.userRole);
         break;
       case 2:
@@ -611,6 +615,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
+        if (_bottomNavIndex == 1) {
+          _returnFromSales();
+          return;
+        }
         final shouldExit = await _showExitConfirmationDialog();
         if (shouldExit) {
           SystemNavigator.pop();

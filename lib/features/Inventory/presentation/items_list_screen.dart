@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
+import 'package:joyn/core/services/file_upload_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
@@ -727,6 +730,7 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
 
   @override
   void dispose() {
+    _photoChanges?.cancel();
     _searchCtrl.dispose();
     _hsnCtrl.dispose();
     _locationCtrl.dispose();
@@ -737,7 +741,24 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
     super.dispose();
   }
 
+  StreamSubscription<String>? _photoChanges;
+
+  /// Shows item photos as they finish downloading.
+  void _watchPhotos() {
+    _photoChanges ??= FileUploadService.changes
+        .where((owner) => owner == FileOwner.item)
+        .listen((_) async {
+          final items = await _salesRepository.getItems();
+          if (!mounted) return;
+          setState(() {
+            _items = List<InventoryItemModel>.from(items);
+            _applyFilters();
+          });
+        });
+  }
+
   Future<void> _loadItems() async {
+    _watchPhotos();
     try {
       final items = await _salesRepository.getItems();
       if (!mounted) return;
@@ -866,7 +887,7 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
       final skuQuery = _skuCtrl.text.trim().toLowerCase();
       final matchesSku = !_activeFilters.contains('sku') ||
           skuQuery.isEmpty ||
-          item.name.toLowerCase().contains(skuQuery);
+          item.sku.toLowerCase().contains(skuQuery);
 
       final unitQuery = _unitCtrl.text.trim().toLowerCase();
       final matchesUnit = !_activeFilters.contains('unit') ||
@@ -1033,13 +1054,7 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
       await Share.share(shareText, subject: 'Item: ${item.name}');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not share: $e'),
-            backgroundColor: JoynColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ToastService.show('Could not share: $e');
       }
     }
   }
@@ -1095,15 +1110,7 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
       await _salesRepository.deleteItem(item.id);
       await _loadItems();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Item deleted successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        );
+        ToastService.show('Item deleted successfully!', success: true);
       }
     }
   }
@@ -1137,15 +1144,7 @@ class _ItemsListScreenState extends State<ItemsListScreen> {
     await _loadItems();
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Item duplicated: ${newItem.name}'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.primary,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      ToastService.show('Item duplicated: ${newItem.name}', success: true);
     }
   }
 

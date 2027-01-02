@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import '../models/printer_device.dart';
 import '../services/printer_service.dart';
 import '../theme/app_colors.dart';
@@ -320,16 +321,11 @@ class _PrinterConnectModalState extends State<PrinterConnectModal> {
                       onPressed: _printerService.isPrinting
                           ? null
                           : () async {
-                              final messenger = ScaffoldMessenger.of(context);
                               final ok = await _printerService.printTestDiagnostic();
                               if (mounted) {
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    backgroundColor: ok ? AppColors.primary : Colors.red,
-                                    content: Text(ok
-                                        ? '✓ Test diagnostic label sent to ${connected.name}!'
-                                        : 'Print failed: check printer power & paper'),
-                                  ),
+                                ToastService.show(
+                                  ok ? '✓ Test diagnostic label sent to ${connected.name}!' : 'Print failed: check printer power & paper',
+                                  success: ok,
                                 );
                               }
                             },
@@ -375,11 +371,11 @@ class _PrinterConnectModalState extends State<PrinterConnectModal> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
                             await _printerService.feedPaper();
                             if (mounted) {
-                              messenger.showSnackBar(
-                                const SnackBar(content: Text('Paper feed executed')),
+                              ToastService.show(
+                                'Paper feed executed',
+                                success: true,
                               );
                             }
                           },
@@ -566,26 +562,18 @@ class _PrinterConnectModalState extends State<PrinterConnectModal> {
                                 onPressed: _printerService.isConnecting
                                     ? null
                                     : () async {
-                                        final messenger = ScaffoldMessenger.of(context);
                                         final ok = await _printerService.connect(device);
                                         if (mounted) {
                                           if (ok) {
-                                            messenger.showSnackBar(
-                                              SnackBar(
-                                                backgroundColor: AppColors.primary,
-                                                content: Text('✓ Connected to ${device.name}! Ready to print.'),
-                                                duration: const Duration(seconds: 3),
-                                              ),
+                                            ToastService.show(
+                                              '✓ Connected to ${device.name}! Ready to print.',
+                                              success: true,
+                                              duration: const Duration(seconds: 3),
                                             );
                                           } else {
-                                            messenger.showSnackBar(
-                                              SnackBar(
-                                                backgroundColor: Colors.red.shade700,
-                                                content: Text(_printerService.printStatusMessage.isNotEmpty
-                                                    ? _printerService.printStatusMessage
-                                                    : 'Connection failed. Please ensure printer is ON and in range.'),
-                                                duration: const Duration(seconds: 4),
-                                              ),
+                                            ToastService.show(
+                                              _printerService.printStatusMessage.isNotEmpty ? _printerService.printStatusMessage : 'Connection failed. Please ensure printer is ON and in range.',
+                                              duration: const Duration(seconds: 4),
                                             );
                                           }
                                         }

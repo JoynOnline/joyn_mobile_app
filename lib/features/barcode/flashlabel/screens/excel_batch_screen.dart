@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/excel_data_row.dart';
 import '../services/printer_service.dart';
@@ -59,8 +60,9 @@ class _ExcelBatchScreenState extends State<ExcelBatchScreen> {
       );
       if (result != null && result.files.isNotEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Imported ${result.files.first.name} successfully!')),
+          ToastService.show(
+            'Imported ${result.files.first.name} successfully!',
+            success: true,
           );
         }
       }

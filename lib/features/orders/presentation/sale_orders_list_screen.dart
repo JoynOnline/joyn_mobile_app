@@ -2,6 +2,7 @@
 
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,7 +26,9 @@ enum _SortOption { dateDesc, dateAsc, amountHigh, amountLow, customerAsc }
 
 // ==================== Main Screen ====================
 class SaleOrdersListScreen extends StatefulWidget {
-  const SaleOrdersListScreen({super.key});
+  const SaleOrdersListScreen({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   State<SaleOrdersListScreen> createState() => _SaleOrdersListScreenState();
@@ -347,9 +350,7 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to share Invoice PDF: $e')),
-      );
+      ToastService.show('Failed to share Invoice PDF: $e');
     }
   }
 
@@ -402,17 +403,7 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       }
       _loadOrders();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Sale deleted successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-        );
+        ToastService.show('Sale deleted successfully!', success: true);
       }
     }
   }
@@ -555,9 +546,10 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                       child: OrderListHeader(
                         title: 'Sales',
                         subtitle: subtitle,
-                        onBack: Navigator.of(context).canPop()
-                            ? () => context.pop()
-                            : null,
+                        onBack: widget.onBack ??
+                            (Navigator.of(context).canPop()
+                                ? () => context.pop()
+                                : null),
                         onSort: _showSortSheet,
                         onFilterSettings: () =>
                             showOrderFilterSettings(context, _filters),

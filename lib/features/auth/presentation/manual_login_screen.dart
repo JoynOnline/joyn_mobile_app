@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -114,12 +115,10 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Signing in with ${account.email}...'),
-          duration: const Duration(milliseconds: 1500),
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        'Signing in with ${account.email}...',
+        color: ToastService.info,
+        duration: const Duration(milliseconds: 1500),
       );
 
       // The backend verifies the Google ID token; never send a missing token.
@@ -152,28 +151,15 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         if (res['success'] == true) {
           context.go('/company-selection');
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                res['message']?.toString() ??
-                    'Google sign in failed. Please try again.',
-              ),
-              backgroundColor: JoynColors.error,
-              behavior: SnackBarBehavior.floating,
-            ),
+          ToastService.show(
+            res['message']?.toString() ?? 'Google sign in failed. Please try again.',
           );
         }
       }
     } catch (e) {
       if (!mounted) return;
       debugPrint('Google Sign In Error: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Google Sign-In: ${e.toString()}'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      ToastService.show('Google Sign-In: ${e.toString()}');
     }
   }
 
@@ -209,16 +195,10 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
           credential.additionalUserInfo?.profile?['name']?.toString();
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            resolvedEmail.isNotEmpty
-                ? '${widget.isSignUp ? 'Creating account' : 'Signing in'} with $resolvedEmail...'
-                : '${widget.isSignUp ? 'Creating account' : 'Signing in'} with Apple...',
-          ),
-          duration: const Duration(milliseconds: 1500),
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        resolvedEmail.isNotEmpty ? '${widget.isSignUp ? 'Creating account' : 'Signing in'} with $resolvedEmail...' : '${widget.isSignUp ? 'Creating account' : 'Signing in'} with Apple...',
+        color: ToastService.info,
+        duration: const Duration(milliseconds: 1500),
       );
 
       final res = await ref
@@ -235,15 +215,8 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         if (res['success'] == true) {
           context.go('/company-selection');
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                res['message']?.toString() ??
-                    'Apple sign in failed. Please try again.',
-              ),
-              backgroundColor: JoynColors.error,
-              behavior: SnackBarBehavior.floating,
-            ),
+          ToastService.show(
+            res['message']?.toString() ?? 'Apple sign in failed. Please try again.',
           );
         }
       }
@@ -252,26 +225,12 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
       if (e.code == 'canceled' || e.code == 'web-context-canceled') {
         return;
       }
-      debugPrint(
-        'Apple Sign In FirebaseAuthException: ${e.code} - ${e.message}',
-      );
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Apple Sign-In: ${e.message ?? e.code}'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      debugPrint('Apple Sign In FirebaseAuthException: ${e.code} - ${e.message}');
+      ToastService.show('Apple Sign-In: ${e.message ?? e.code}');
     } catch (e) {
       if (!mounted) return;
       debugPrint('Apple Sign In Error: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Apple Sign-In: ${e.toString()}'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      ToastService.show('Apple Sign-In: ${e.toString()}');
     }
   }
 
@@ -286,193 +245,187 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 12),
+        child: CustomScrollView(
+          slivers: [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 12),
 
-              Text(
-                widget.isSignUp ? 'Create Your Account' : 'Sign in',
-                style: JoynTypography.heading.copyWith(fontSize: 28),
-              ),
-
-              const SizedBox(height: 8),
-
-              Text(
-                widget.isSignUp
-                    ? 'Enter your mobile number to get started'
-                    : 'Welcome back! Enter your mobile number to continue',
-                style: JoynTypography.subtitle,
-              ),
-
-              const SizedBox(height: 32),
-
-              JoynPhoneTextField(
-                controller: _phoneController,
-                onChanged: (val) {
-                  ref.read(authProvider.notifier).setPhoneNumber('+91 $val');
-                },
-              ),
-
-              const SizedBox(height: 20),
-
-              JoynButton(
-                text: 'Continue',
-                variant: JoynButtonVariant.filled,
-                isLoading: _isSendingOtp,
-                onPressed: () async {
-                  if (_isSendingOtp) return;
-                  final rawPhone = _phoneController.text.trim();
-                  if (rawPhone.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Please enter your 10-digit mobile number',
-                        ),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                    return;
-                  }
-                  setState(() => _isSendingOtp = true);
-                  try {
-                    var cleanPhone = rawPhone.replaceAll(RegExp(r'\D'), '');
-                    if (cleanPhone.length == 12 &&
-                        cleanPhone.startsWith('91')) {
-                      cleanPhone = cleanPhone.substring(2);
-                    } else if (cleanPhone.length == 11 &&
-                        (cleanPhone.startsWith('0') ||
-                            cleanPhone.startsWith('1'))) {
-                      cleanPhone = cleanPhone.substring(1);
-                    } else if (cleanPhone.length > 10) {
-                      cleanPhone = cleanPhone.substring(cleanPhone.length - 10);
-                    }
-                    final fullPhone = cleanPhone.length == 10
-                        ? '+91 $cleanPhone'
-                        : rawPhone;
-                    final res = await ref
-                        .read(authProvider.notifier)
-                        .sendOtpApi(fullPhone);
-                    if (!mounted) return;
-                    if (res['success'] == true) {
-                      context.push(
-                        '/otp?mode=${widget.isSignUp ? 'signup' : 'login'}',
-                      );
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            res['message']?.toString() ??
-                                'Failed to send OTP. Please try again.',
-                          ),
-                          backgroundColor: JoynColors.error,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    }
-                  } finally {
-                    if (mounted) {
-                      setState(() => _isSendingOtp = false);
-                    }
-                  }
-                },
-              ),
-
-              const SizedBox(height: 28),
-
-              Row(
-                children: [
-                  const Expanded(
-                    child: Divider(color: JoynColors.border, thickness: 1),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'or',
-                      style: JoynTypography.caption.copyWith(
-                        color: JoynColors.secondaryText,
-                        fontSize: 13,
-                      ),
+                    Text(
+                      widget.isSignUp ? 'Create Your Account' : 'Sign in',
+                      style: JoynTypography.heading.copyWith(fontSize: 28),
                     ),
-                  ),
-                  const Expanded(
-                    child: Divider(color: JoynColors.border, thickness: 1),
-                  ),
-                ],
-              ),
 
-              const SizedBox(height: 28),
+                    const SizedBox(height: 8),
 
-              JoynButton(
-                text: 'Continue with Google',
-                variant: JoynButtonVariant.outlined,
-                leadingIcon: const _GoogleIcon(size: 20),
-                onPressed: _handleGoogleSignIn,
-              ),
+                    Text(
+                      widget.isSignUp
+                          ? 'Enter your mobile number to get started'
+                          : 'Welcome back! Enter your mobile number to continue',
+                      style: JoynTypography.subtitle,
+                    ),
 
-              if (!kIsWeb && Platform.isIOS) ...[
-                const SizedBox(height: 12),
+                    const SizedBox(height: 32),
 
-                JoynButton(
-                  text: widget.isSignUp
-                      ? 'Sign up with Apple'
-                      : 'Continue with Apple',
-                  variant: JoynButtonVariant.outlined,
-                  leadingIcon: const Icon(
-                    Icons.apple_rounded,
-                    size: 22,
-                    color: JoynColors.primary,
-                  ),
-                  onPressed: _handleAppleSignIn,
-                ),
-              ],
+                    JoynPhoneTextField(
+                      controller: _phoneController,
+                      onChanged: (val) {
+                        ref.read(authProvider.notifier).setPhoneNumber('+91 $val');
+                      },
+                    ),
 
-              const Spacer(),
+                    const SizedBox(height: 20),
 
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: RichText(
-                    textAlign: TextAlign.center,
-                    text: TextSpan(
-                      style: JoynTypography.caption.copyWith(
-                        fontSize: 12,
-                        height: 1.4,
-                      ),
+                    JoynButton(
+                      text: 'Continue',
+                      variant: JoynButtonVariant.filled,
+                      isLoading: _isSendingOtp,
+                      onPressed: () async {
+                        if (_isSendingOtp) return;
+                        final rawPhone = _phoneController.text.trim();
+                        if (rawPhone.isEmpty) {
+                          ToastService.show('Please enter your 10-digit mobile number');
+                          return;
+                        }
+                        setState(() => _isSendingOtp = true);
+                        try {
+                          var cleanPhone = rawPhone.replaceAll(RegExp(r'\D'), '');
+                          if (cleanPhone.length == 12 &&
+                              cleanPhone.startsWith('91')) {
+                            cleanPhone = cleanPhone.substring(2);
+                          } else if (cleanPhone.length == 11 &&
+                              (cleanPhone.startsWith('0') ||
+                                  cleanPhone.startsWith('1'))) {
+                            cleanPhone = cleanPhone.substring(1);
+                          } else if (cleanPhone.length > 10) {
+                            cleanPhone = cleanPhone.substring(cleanPhone.length - 10);
+                          }
+                          final fullPhone = cleanPhone.length == 10
+                              ? '+91 $cleanPhone'
+                              : rawPhone;
+                          final res = await ref
+                              .read(authProvider.notifier)
+                              .sendOtpApi(fullPhone);
+                          if (!mounted) return;
+                          if (res['success'] == true) {
+                            context.push(
+                              '/otp?mode=${widget.isSignUp ? 'signup' : 'login'}',
+                            );
+                          } else {
+                            ToastService.show(
+                              res['message']?.toString() ??
+                                  'Failed to send OTP. Please try again.',
+                            );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() => _isSendingOtp = false);
+                          }
+                        }
+                      },
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    Row(
                       children: [
-                        const TextSpan(
-                          text: 'By continuing you agree to our\n',
+                        const Expanded(
+                          child: Divider(color: JoynColors.border, thickness: 1),
                         ),
-                        TextSpan(
-                          text: 'Terms of Service',
-                          recognizer: _termsRecognizer,
-                          style: JoynTypography.caption.copyWith(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: JoynColors.primary,
-                            decoration: TextDecoration.underline,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(
+                            'or',
+                            style: JoynTypography.caption.copyWith(
+                              color: JoynColors.secondaryText,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
-                        const TextSpan(text: ' and '),
-                        TextSpan(
-                          text: 'Privacy Policy',
-                          recognizer: _privacyRecognizer,
-                          style: JoynTypography.caption.copyWith(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: JoynColors.primary,
-                            decoration: TextDecoration.underline,
-                          ),
+                        const Expanded(
+                          child: Divider(color: JoynColors.border, thickness: 1),
                         ),
                       ],
                     ),
-                  ),
+
+                    const SizedBox(height: 28),
+
+                    JoynButton(
+                      text: 'Continue with Google',
+                      variant: JoynButtonVariant.outlined,
+                      leadingIcon: const _GoogleIcon(size: 20),
+                      onPressed: _handleGoogleSignIn,
+                    ),
+
+                    if (!kIsWeb && Platform.isIOS) ...[
+                      const SizedBox(height: 12),
+
+                      JoynButton(
+                        text: widget.isSignUp
+                            ? 'Sign up with Apple'
+                            : 'Continue with Apple',
+                        variant: JoynButtonVariant.outlined,
+                        leadingIcon: const Icon(
+                          Icons.apple_rounded,
+                          size: 22,
+                          color: JoynColors.primary,
+                        ),
+                        onPressed: _handleAppleSignIn,
+                      ),
+                    ],
+
+                    const Spacer(),
+
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: RichText(
+                          textAlign: TextAlign.center,
+                          text: TextSpan(
+                            style: JoynTypography.caption.copyWith(
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                            children: [
+                              const TextSpan(
+                                text: 'By continuing you agree to our\n',
+                              ),
+                              TextSpan(
+                                text: 'Terms of Service',
+                                recognizer: _termsRecognizer,
+                                style: JoynTypography.caption.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: JoynColors.primary,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                              const TextSpan(text: ' and '),
+                              TextSpan(
+                                text: 'Privacy Policy',
+                                recognizer: _privacyRecognizer,
+                                style: JoynTypography.caption.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: JoynColors.primary,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

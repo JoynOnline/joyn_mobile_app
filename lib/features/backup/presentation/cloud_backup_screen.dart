@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -394,7 +395,11 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
   }
 
   Future<void> _handleDownloadBackup(String backupId, String name) async {
-    _showSnack('Downloading backup snapshot...', isError: false);
+    ToastService.show(
+      'Downloading backup snapshot...',
+      color: ToastService.info,
+      duration: const Duration(seconds: 1),
+    );
     final data = await ApiService.downloadBackup(backupId);
     if (!mounted) return;
     if (data != null && data.isNotEmpty) {
@@ -428,32 +433,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                isError ? Icons.error_outline_rounded : Icons.check_circle_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  message,
-                  style: JoynTypography.bodyMedium.copyWith(color: Colors.white, fontSize: 13),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: isError ? JoynColors.error : JoynColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          margin: const EdgeInsets.all(16),
-        ),
-      );
+    ToastService.show(message, success: !isError);
   }
 
   String _formatTimestamp(String? iso) {

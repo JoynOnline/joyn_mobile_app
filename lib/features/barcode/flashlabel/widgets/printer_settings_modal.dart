@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import '../models/printer_device.dart';
 import '../services/printer_service.dart';
 import '../theme/app_colors.dart';
@@ -267,8 +268,9 @@ class _PrinterSettingsModalState extends State<PrinterSettingsModal> {
                           ? () async {
                               final ok = await _printerService.calibrateSensor();
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(ok ? 'Gap sensor calibrated' : 'Calibration failed')),
+                                ToastService.show(
+                                  ok ? 'Gap sensor calibrated' : 'Calibration failed',
+                                  success: ok,
                                 );
                               }
                             }
@@ -292,8 +294,9 @@ class _PrinterSettingsModalState extends State<PrinterSettingsModal> {
                           ? () async {
                               final ok = await _printerService.feedPaper();
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(ok ? 'Paper feed executed' : 'Feed failed')),
+                                ToastService.show(
+                                  ok ? 'Paper feed executed' : 'Feed failed',
+                                  success: ok,
                                 );
                               }
                             }
@@ -317,8 +320,9 @@ class _PrinterSettingsModalState extends State<PrinterSettingsModal> {
                           ? () async {
                               final ok = await _printerService.printTestDiagnostic();
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(ok ? 'Test diagnostic printed' : 'Print failed')),
+                                ToastService.show(
+                                  ok ? 'Test diagnostic printed' : 'Print failed',
+                                  success: ok,
                                 );
                               }
                             }
@@ -342,11 +346,8 @@ class _PrinterSettingsModalState extends State<PrinterSettingsModal> {
                           ? () async {
                               await _printerService.emergencyStop();
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    backgroundColor: Colors.red,
-                                    content: Text('Emergency stop signal sent! Printer buffer cleared.'),
-                                  ),
+                                ToastService.show(
+                                  'Emergency stop signal sent! Printer buffer cleared.',
                                 );
                               }
                             }

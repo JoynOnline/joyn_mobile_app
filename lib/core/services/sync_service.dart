@@ -1,18 +1,21 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show SnackBar, Text;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import 'api_service.dart';
-import 'update_service.dart' show scaffoldMessengerKey;
+import 'file_upload_service.dart';
+import 'toast_service.dart';
 
 class SyncService {
   static const String _keyLastSync = 'last_sync_timestamp';
   static const String _keyPendingMutations = 'pending_offline_mutations';
+  static const String _keySaleEdits = 'pending_sale_edits';
 
   static SyncService? _instance;
   static SharedPreferences? _prefs;
+  final _sendingSaleEdits = <String>{};
 
   SyncService._();
 
@@ -87,6 +90,49 @@ class SyncService {
     await _prefs?.remove(_keyPendingMutations);
   }
 
+  // Delta push handles sale creation and deletion. Edits must use the sale
+  // endpoint, which also reconciles inventory against the previous invoice.
+  Map<String, dynamic> _saleEdits() => jsonDecode(
+    _prefs?.getString(_keySaleEdits) ?? '{}',
+  ) as Map<String, dynamic>;
+
+  Set<String> get pendingSaleEditIds => _saleEdits().keys.toSet();
+
+  Future<void> queueSaleEdit(Map<String, dynamic> payload) async {
+    final edits = _saleEdits();
+    edits[payload['id'].toString()] = payload;
+    if (!await _prefs!.setString(_keySaleEdits, jsonEncode(edits))) {
+      throw StateError('Could not persist the pending sale edit');
+    }
+  }
+
+  Future<void> discardSaleEdit(String id) async {
+    final edits = _saleEdits();
+    if (edits.remove(id) != null) {
+      await _prefs!.setString(_keySaleEdits, jsonEncode(edits));
+    }
+  }
+
+  Future<bool> pushSaleEdit(String id) async {
+    if (!_sendingSaleEdits.add(id)) return false;
+    try {
+      final edit = _saleEdits()[id] as Map<String, dynamic>?;
+      if (edit == null) return true;
+      final businessId = edit['businessId'] as String?;
+      var result = await ApiService.updateSaleOrder(id, edit, businessId);
+      if (result['notFound'] == true) {
+        result = await ApiService.createSaleOrder(edit, businessId);
+      }
+      if (result['success'] != true) return false;
+      if (jsonEncode(_saleEdits()[id]) == jsonEncode(edit)) {
+        await discardSaleEdit(id);
+      }
+      return !_saleEdits().containsKey(id);
+    } finally {
+      _sendingSaleEdits.remove(id);
+    }
+  }
+
   /// Perform two-way delta synchronization (Push then Pull)
   Future<Map<String, dynamic>> performFullSync({String? businessId}) async {
     debugPrint('SyncService: Starting two-way delta sync...');
@@ -115,10 +161,10 @@ class SyncService {
         // Deletes refused because items still use the location: tell the user why.
         final conflicts = pushRes['locationConflicts'] as List? ?? [];
         if (conflicts.isNotEmpty) {
-          scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
-            content: Text(conflicts.map((c) => c['message']).join('\n')),
+          ToastService.show(
+            conflicts.map((c) => c['message']).join('\n'),
             duration: const Duration(seconds: 6),
-          ));
+          );
         }
         pushStats = pushRes['stats'] ?? pushRes['processed'] ?? {};
         debugPrint('SyncService: Push completed successfully. Stats: $pushStats');
@@ -132,7 +178,21 @@ class SyncService {
       }
     }
 
+    // Offline sales are on the server now, so their files can follow.
+    unawaited(FileUploadService.flush());
+
     // 2. Pull incremental updates since last sync timestamp
+    for (final id in pendingSaleEditIds) {
+      final edit = _saleEdits()[id] as Map<String, dynamic>?;
+      if (businessId != null && edit?['businessId'] != businessId) continue;
+      if (!await pushSaleEdit(id)) {
+        return {
+          'success': false,
+          'message': 'A sale edit is still pending sync.',
+          'phase': 'push',
+        };
+      }
+    }
     final lastSync = getLastSyncTimestamp();
     debugPrint('SyncService: Pulling updates from server since: $lastSync...');
     final pullRes = await ApiService.pullDeltaSync(
@@ -217,6 +277,14 @@ class SyncService {
       final db = await DatabaseHelper().database;
       final batch = db.batch();
 
+      // The rows below are replaced whole, and the server does not send photos.
+      Future<Map<String, String>> photosOf(String table) async => {
+        for (final row in await db.query(table, columns: ['id', 'photoPath']))
+          row['id'].toString(): row['photoPath'] as String? ?? '',
+      };
+      final itemPhotos = await photosOf('items');
+      final partyPhotos = await photosOf('parties');
+
       // 1. Items
       final items = (delta['items'] as List?) ?? [];
       for (final i in items) {
@@ -245,6 +313,7 @@ class SyncService {
             'category': i['category'] ?? 'General',
             'hsnSac': i['hsnSac']?.toString() ?? '',
             'location': i['location']?.toString() ?? '',
+            'photoPath': itemPhotos[id] ?? '',
             'purchasePrice': (i['purchasePrice'] as num?)?.toDouble() ?? 0,
             'sellingPrice': (i['sellingPrice'] as num?)?.toDouble() ?? 0,
             'salePriceTaxMode': i['salePriceTaxMode']?.toString() ?? 'withoutTax',
@@ -275,6 +344,7 @@ class SyncService {
             'email': p['email'] ?? '',
             'address': p['address'] ?? '',
             'city': p['city'] ?? '',
+            'photoPath': partyPhotos[id] ?? '',
             'partyType': p['partyType'] ?? 'customer',
             'openingBalance': (p['openingBalance'] as num?)?.toDouble() ?? 0,
             'balanceType': p['balanceType'] ?? 'toReceive',
@@ -286,9 +356,10 @@ class SyncService {
 
       // 3. Sales Orders
       final sales = (delta['salesOrders'] as List?) ?? [];
+      final pendingEdits = pendingSaleEditIds;
       for (final s in sales) {
         final id = s['id']?.toString() ?? '';
-        if (id.isEmpty) continue;
+        if (id.isEmpty || pendingEdits.contains(id)) continue;
         if (s['isDeleted'] == true || s['isDeleted'] == 1) {
           batch.delete('sales_orders', where: 'id = ?', whereArgs: [id]);
         } else {
