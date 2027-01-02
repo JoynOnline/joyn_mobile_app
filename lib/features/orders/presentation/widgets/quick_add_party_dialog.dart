@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
+import '../../../../core/utils/mobile_number_utility.dart';
+import '../../../../core/widgets/joyn_international_phone_field.dart';
 
 class _Premium {
   static List<BoxShadow> cardShadow = [
@@ -31,19 +33,13 @@ class _Premium {
   static LinearGradient gradient(Color color) => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      color,
-      Color.lerp(color, Colors.black, 0.18) ?? color,
-    ],
+    colors: [color, Color.lerp(color, Colors.black, 0.18) ?? color],
   );
 
   static LinearGradient surfaceGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Colors.white,
-      JoynColors.background,
-    ],
+    colors: [Colors.white, JoynColors.background],
   );
 }
 
@@ -59,6 +55,7 @@ class QuickAddPartyDialog extends StatefulWidget {
 class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  String? _phoneError;
 
   @override
   void dispose() {
@@ -76,9 +73,19 @@ class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
           behavior: SnackBarBehavior.floating,
           backgroundColor: JoynColors.error,
           margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       );
+      return;
+    }
+
+    final phoneError = MobileNumberUtility.validate(_phoneController.text, required: true);
+    setState(() {
+      _phoneError = phoneError;
+    });
+    if (phoneError != null) {
       return;
     }
 
@@ -132,7 +139,11 @@ class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
                       color: JoynColors.chipBackground,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.close_rounded, size: 18, color: JoynColors.secondaryText),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: JoynColors.secondaryText,
+                    ),
                   ),
                 ),
               ],
@@ -155,12 +166,18 @@ class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
             // ==================================================
             // PHONE NUMBER
             // ==================================================
-            _buildFormField(
+            JoynInternationalPhoneField(
               label: 'Phone Number',
-              hintText: 'Enter phone number',
               controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              icon: Icons.call_outlined,
+              required: true,
+              errorText: _phoneError,
+              onChanged: (value) {
+                if (_phoneError != null) {
+                  setState(() {
+                    _phoneError = MobileNumberUtility.validate(value, required: true);
+                  });
+                }
+              },
             ),
 
             const SizedBox(height: 22),
@@ -181,11 +198,16 @@ class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: JoynColors.primary,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                   child: Text(
                     'Save',
-                    style: JoynTypography.buttonText.copyWith(fontSize: 15.5, fontWeight: FontWeight.w700),
+                    style: JoynTypography.buttonText.copyWith(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -212,7 +234,11 @@ class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
       children: [
         Text(
           label,
-          style: JoynTypography.bodyMedium.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: JoynColors.secondaryText),
+          style: JoynTypography.bodyMedium.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: JoynColors.secondaryText,
+          ),
         ),
         const SizedBox(height: 6),
         Container(
@@ -241,7 +267,10 @@ class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
                 child: TextField(
                   controller: controller,
                   keyboardType: keyboardType,
-                  style: JoynTypography.bodyLarge.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+                  style: JoynTypography.bodyLarge.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                   decoration: InputDecoration(
                     hintText: hintText,
                     hintStyle: JoynTypography.bodyLarge.copyWith(

@@ -16,6 +16,8 @@ import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/uuid_helper.dart';
+import '../../../core/utils/mobile_number_utility.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 
 
 // ==================== Premium Helpers ====================
@@ -1283,6 +1285,17 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
       return;
     }
 
+    if (!_isOneTimeCustomer) {
+      final phoneError = MobileNumberUtility.validate(_phoneController.text);
+      if (phoneError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(phoneError),
+          behavior: SnackBarBehavior.floating,
+        ));
+        return;
+      }
+    }
+
     final total = _items.fold(0.0, (sum, item) => sum + item.total);
 
     final saleOrder = SaleOrderModel(
@@ -1987,11 +2000,9 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
           ),
           if (!_isOneTimeCustomer) ...[
             const SizedBox(height: 14),
-            _premiumField(
+            JoynInternationalPhoneField(
               label: 'Phone Number',
               controller: _phoneController,
-              icon: Icons.call_outlined,
-              keyboardType: TextInputType.phone,
             ),
           ],
         ],

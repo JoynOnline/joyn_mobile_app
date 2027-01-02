@@ -15,6 +15,8 @@ import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
 import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import '../../../core/utils/EmailValidator.dart';
+import '../../../core/utils/mobile_number_utility.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 
 enum PartySaveMode { mainParty, oneTimeCustomer }
 
@@ -191,6 +193,7 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   String _selectedGstType = _kGstTypes.first;
   String? _selectedState;
   String? _emailError;
+  String? _contactNumberError;
   String? _partyNameError;
 
   bool get _isOneTimeCustomer => _saveMode == PartySaveMode.oneTimeCustomer;
@@ -1372,6 +1375,14 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       return;
     }
 
+    final phoneError = MobileNumberUtility.validate(_contactNumberController.text, required: true);
+    setState(() {
+      _contactNumberError = phoneError;
+    });
+    if (phoneError != null) {
+      return;
+    }
+
     final partyData = {
       'name': _partyNameController.text.trim(),
       'contactNumber': _contactNumberController.text.trim(),
@@ -1719,12 +1730,18 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          _buildFormField(
+          JoynInternationalPhoneField(
             label: 'Contact Number',
-            hintText: 'Enter contact number',
             controller: _contactNumberController,
-            keyboardType: TextInputType.phone,
-            icon: Icons.call_outlined,
+            required: true,
+            errorText: _contactNumberError,
+            onChanged: (value) {
+              if (_contactNumberError != null) {
+                setState(() {
+                  _contactNumberError = MobileNumberUtility.validate(value, required: true);
+                });
+              }
+            },
           ),
           const SizedBox(height: 16),
           _buildFormField(

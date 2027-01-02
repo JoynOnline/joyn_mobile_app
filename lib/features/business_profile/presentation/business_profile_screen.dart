@@ -16,7 +16,9 @@ import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/utils/mobile_number_utility.dart';
 import '../../../core/widgets/joyn_button.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../team_management/data/role_repository.dart';
 import '../../team_management/data/team_member_repository.dart';
@@ -129,6 +131,7 @@ class _BusinessProfileScreenState
   late TextEditingController _gstController;
   late TextEditingController _phone1Controller;
   late TextEditingController _phone2Controller;
+  String? _phone1Error;
   late TextEditingController _emailController;
   late TextEditingController _websiteController;
   late TextEditingController _addressController;
@@ -886,6 +889,20 @@ class _BusinessProfileScreenState
   }
 
   Future<void> _saveProfile() async {
+    final phone1Error = MobileNumberUtility.validate(_phone1Controller.text, required: true);
+    setState(() {
+      _phone1Error = phone1Error;
+    });
+    if (phone1Error != null) {
+      return;
+    }
+    final phone2Error = MobileNumberUtility.validate(_phone2Controller.text);
+    if (phone2Error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(phone2Error)),
+      );
+      return;
+    }
     await ref.read(authProvider.notifier).saveFullBusinessProfile(
       businessName: _businessNameController.text.trim(),
       ownerName: _ownerNameController.text.trim(),
@@ -1761,20 +1778,24 @@ class _BusinessProfileScreenState
   Widget _buildContactCard() {
     return _buildFormCard(
       children: [
-        _buildFormField(
-          label: 'Phone Number 1 *',
-          hintText: 'Enter phone number',
+        JoynInternationalPhoneField(
+          label: 'Phone Number 1',
           controller: _phone1Controller,
-          keyboardType: TextInputType.phone,
-          icon: Icons.phone_outlined,
+          required: true,
+          errorText: _phone1Error,
+          onChanged: (value) {
+            if (_phone1Error != null) {
+              setState(() {
+                _phone1Error = MobileNumberUtility.validate(value, required: true);
+              });
+            }
+          },
         ),
         const SizedBox(height: 14),
-        _buildFormField(
+        JoynInternationalPhoneField(
           label: 'Phone Number 2',
           hintText: 'Enter secondary number',
           controller: _phone2Controller,
-          keyboardType: TextInputType.phone,
-          icon: Icons.phone_outlined,
         ),
         const SizedBox(height: 14),
         _buildFormField(
