@@ -495,7 +495,6 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 icon: Icons.inventory_2_outlined,
                 accentColor: _stockColor,
                 children: [
-                  _buildDetailRow('Quantity', '${_item.qty} ${_item.unit}'),
                   _buildDetailRow('Stock', '${_item.stock} ${_item.unit}'),
                   _buildDetailRow('Location',
                       _item.location.isEmpty ? 'Not Set' : _item.location),
@@ -542,7 +541,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 children: [
                   _buildDetailRow('Item ID & Number', _item.displayItemCode),
                   _buildDetailRow(
-                      'SKU', _item.barcode.isEmpty ? 'Not Set' : _item.barcode),
+                      'SKU', _item.sku.isEmpty ? 'Not Set' : _item.sku),
                   _buildDetailRow('HSN/SAC',
                       _item.hsnSac.isEmpty ? 'Not Set' : _item.hsnSac),
                   _buildDetailRow('Unit', _item.unit),

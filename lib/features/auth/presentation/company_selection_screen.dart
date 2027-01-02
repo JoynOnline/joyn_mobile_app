@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -174,17 +175,9 @@ class _CompanySelectionScreenState
                           .read(authProvider.notifier)
                           .fetchUserBusinessesApi();
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              res['success'] == true
-                                  ? 'Invitation rejected.'
-                                  : (res['message']?.toString() ??
-                                        'Failed to reject invitation.'),
-                            ),
-                            backgroundColor: JoynColors.error,
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        ToastService.show(
+                          res['success'] == true ? 'Invitation rejected.' : (res['message']?.toString() ?? 'Failed to reject invitation.'),
+                          success: res['success'] == true,
                         );
                       }
                     },
@@ -213,15 +206,8 @@ class _CompanySelectionScreenState
                           refreshBusinesses: true,
                         );
                       } else if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              res['message']?.toString() ??
-                                  'Failed to accept invitation.',
-                            ),
-                            backgroundColor: JoynColors.error,
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        ToastService.show(
+                          res['message']?.toString() ?? 'Failed to accept invitation.',
                         );
                       }
                     },

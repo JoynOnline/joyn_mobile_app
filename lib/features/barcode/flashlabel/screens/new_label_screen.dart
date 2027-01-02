@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:intl/intl.dart';
 import 'package:file_picker/file_picker.dart';
 import '../models/label_model.dart';
@@ -112,9 +113,7 @@ class _NewLabelScreenState extends State<NewLabelScreen> {
           _backgroundImagePath = result.files.first.path;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Background watermark selected')),
-          );
+          ToastService.show('Background watermark selected', success: true);
         }
       }
     } catch (e) {

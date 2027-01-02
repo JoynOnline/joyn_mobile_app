@@ -10,6 +10,7 @@ import {
   getInvoiceThemesHandler
 } from '../controllers/business.controller.js';
 import { verifyBusinessAccess } from '../middleware/rbac.middleware.js';
+import { LOGO_BODY_LIMIT } from '../utils/file.utils.js';
 
 export async function businessRoutes(fastify: FastifyInstance) {
   // Guard endpoints with JWT authentication
@@ -50,6 +51,7 @@ export async function businessRoutes(fastify: FastifyInstance) {
   }, updateBusinessBrandingHandler);
 
   fastify.post('/upload-logo', {
+    bodyLimit: LOGO_BODY_LIMIT,
     preHandler: async (req, reply) => {
       const access = await verifyBusinessAccess(req, reply, 'access_admin');
       if (!access) return reply;
@@ -57,6 +59,7 @@ export async function businessRoutes(fastify: FastifyInstance) {
   }, uploadBusinessLogoHandler);
 
   fastify.post('/upload-signature', {
+    bodyLimit: LOGO_BODY_LIMIT,
     preHandler: async (req, reply) => {
       const access = await verifyBusinessAccess(req, reply, 'access_admin');
       if (!access) return reply;

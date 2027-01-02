@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
+import 'package:joyn/core/services/file_upload_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -775,14 +778,32 @@ class _PartyListScreenState extends State<PartyListScreen> {
   void initState() {
     super.initState();
     _loadParties();
+    // Shows party photos as they finish downloading.
+    _photoChanges = FileUploadService.changes
+        .where((owner) => owner == FileOwner.party)
+        .listen((_) => _refreshFromPhone());
   }
 
   @override
   void dispose() {
+    _photoChanges?.cancel();
     _nameCtrl.dispose();
     _cityCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
+  }
+
+  StreamSubscription<String>? _photoChanges;
+
+  Future<void> _refreshFromPhone() async {
+    final parties = await _salesRepository.getParties();
+    final balances = await _salesRepository.getAllPartyBalances();
+    if (!mounted) return;
+    setState(() {
+      _parties = parties;
+      _balances = balances;
+      _applyFilters();
+    });
   }
 
   Future<void> _loadParties() async {
@@ -845,24 +866,8 @@ class _PartyListScreenState extends State<PartyListScreen> {
               updated = true;
             }
           }
-          if (updated && mounted) {
-            final refreshed = await _salesRepository.getParties();
-            final balancesRefreshed = await _salesRepository.getAllPartyBalances();
-
-            final Map<String, PartyModel> refMap = {};
-            for (final p in refreshed) {
-              final key = p.name.trim().toLowerCase();
-              if (!refMap.containsKey(key)) {
-                refMap[key] = p;
-              }
-            }
-
-            setState(() {
-              _parties = refMap.values.toList();
-              _balances = balancesRefreshed;
-              _applyFilters();
-            });
-          }
+          if (await _salesRepository.syncPartyPhotos(rawList)) updated = true;
+          if (updated) await _refreshFromPhone();
         }
       }).catchError((err) {
         debugPrint('Remote fetch parties error: $err');
@@ -1017,16 +1022,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
       await _salesRepository.deleteParty(party.id);
       _loadParties();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Party deleted successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14)),
-          ),
-        );
+        ToastService.show('Party deleted successfully!', success: true);
       }
     }
   }
@@ -3008,14 +3004,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
 
   Future<void> _pickPartyThen(void Function(PartyModel party) onPicked) async {
     if (_parties.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('No parties available. Add a party first.'),
-          behavior: SnackBarBehavior.floating,
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      ToastService.show('No parties available. Add a party first.');
       return;
     }
 

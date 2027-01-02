@@ -1,6 +1,7 @@
 // lib/features/dashboard/presentation/dashboard_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -117,16 +118,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   void _showComingSoonSnackBar(String featureName) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$featureName feature coming soon'),
-        duration: const Duration(seconds: 2),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
+    ToastService.show(
+      '$featureName feature coming soon',
+      color: ToastService.info,
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -299,11 +294,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (mounted) {
       Navigator.of(context, rootNavigator: true).pop();
       if (res['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Account and all businesses deleted permanently.'),
-            behavior: SnackBarBehavior.floating,
-          ),
+        ToastService.show(
+          'Account and all businesses deleted permanently.',
+          success: true,
         );
         context.go('/onboarding');
       } else {
@@ -317,27 +310,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   // ============================================================
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                isError ? Icons.error_outline_rounded : Icons.check_circle_rounded,
-                color: Colors.white,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(msg)),
-            ],
-          ),
-          backgroundColor: isError ? JoynColors.error : JoynColors.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ToastService.show(
+      msg,
+      success: !isError,
+      duration: const Duration(seconds: 2),
+    );
   }
 
   // ============================================================
@@ -369,7 +347,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     // ── Step 2: No parties → prompt to add one
     if (parties.isEmpty) {
-      _showSnack('No parties found. Add a party first.', isError: false);
+      _showSnack('No parties found. Add a party first.', isError: true);
       return;
     }
 

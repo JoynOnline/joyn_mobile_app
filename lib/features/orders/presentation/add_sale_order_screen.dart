@@ -1,15 +1,15 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:joyn/features/Invoice/presentation/InvoicePreviewScreen.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../models/sales_models.dart';
 import '../data/sales_repository.dart';
 import 'widgets/add_order_item_dialog.dart';
+import 'widgets/order_attachments.dart';
+import '../../../core/services/file_upload_service.dart';
 import '../../Inventory/presentation/add_new_party_screen.dart';
 import '../../Inventory/presentation/scan_code_screen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
@@ -378,7 +378,12 @@ class _CreditCashToggle extends StatelessWidget {
 class AddSaleOrderScreen extends StatefulWidget {
   final SaleOrderModel? existingOrder;
   final PartyModel? preSelectedParty;
-  const AddSaleOrderScreen({super.key, this.existingOrder, this.preSelectedParty});
+
+  const AddSaleOrderScreen({
+    super.key,
+    this.existingOrder,
+    this.preSelectedParty,
+  });
 
   @override
   State<AddSaleOrderScreen> createState() => _AddSaleOrderScreenState();
@@ -386,7 +391,6 @@ class AddSaleOrderScreen extends StatefulWidget {
 
 class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
   final SalesRepository _salesRepository = SalesRepository();
-  final ImagePicker _imagePicker = ImagePicker();
 
   bool _isEditing = false;
   int _invoiceNo = 1;
@@ -410,8 +414,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
   String? _selectedTerms;
   bool _termsExpanded = false;
 
-  File? _pickedImage;
-  File? _pickedDocument;
+  final _attachments = OrderAttachmentsController(FileOwner.sale);
 
   final List<OrderItemModel> _items = [];
 
@@ -447,6 +450,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
 
     if (_isEditing) {
       _prefillFromExisting(widget.existingOrder!);
+      _attachments.load(widget.existingOrder!.id);
     } else if (widget.preSelectedParty != null) {
       _selectedPartyId = widget.preSelectedParty!.id;
       _customerController.text = widget.preSelectedParty!.name;
@@ -473,6 +477,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
     _totalAmountController.dispose();
     _receivedController.dispose();
     _noteController.dispose();
+    _attachments.dispose();
     super.dispose();
   }
 
@@ -661,30 +666,6 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
     }
   }
 
-  Future<void> _pickImage() async {
-    try {
-      final XFile? image = await _imagePicker.pickImage(
-          source: ImageSource.gallery, imageQuality: 75);
-      if (image == null) return;
-      setState(() => _pickedImage = File(image.path));
-    } catch (e) {
-      debugPrint('Image pick error: $e');
-    }
-  }
-
-  Future<void> _pickDocument() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
-      );
-      if (result == null || result.files.single.path == null) return;
-      setState(() => _pickedDocument = File(result.files.single.path!));
-    } catch (e) {
-      debugPrint('Document pick error: $e');
-    }
-  }
-
   Future<void> _addItem({OrderItemModel? existing}) async {
     await _loadSavedItems();
     final result = await showDialog<OrderItemModel>(
@@ -801,26 +782,17 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Added "${foundItem.name}" to order'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.success,
-            duration: const Duration(seconds: 2),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
+        ToastService.show(
+          'Added "${foundItem.name}" to order',
+          success: true,
+          duration: const Duration(seconds: 2),
         );
       }
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('No item found with barcode "$barcode"'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            duration: const Duration(seconds: 3),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
+        ToastService.show(
+          'No item found with barcode "$barcode"',
+          duration: const Duration(seconds: 3),
         );
       }
     }
@@ -1278,10 +1250,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
     if (_isOneTimeCustomer && _customerController.text.trim().isEmpty) {
       _customerController.text = 'One Time Customer';
     } else if (_customerController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Customer name is required'),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ToastService.show('Customer name is required');
       return;
     }
 
@@ -1347,19 +1316,15 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
     } else {
       await _salesRepository.insertSaleOrder(saleOrder);
     }
+    _attachments.saveFor(saleOrder.id);
 
     HapticFeedback.mediumImpact();
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(_isEditing
-          ? 'Sale updated successfully!'
-          : 'Sale saved successfully!'),
-      backgroundColor: JoynColors.success,
-      behavior: SnackBarBehavior.floating,
-      margin: const EdgeInsets.all(16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ));
+    ToastService.show(
+      _isEditing ? 'Sale updated successfully!' : 'Sale saved successfully!',
+      success: true,
+    );
 
     if (andNew && !_isEditing) {
       setState(() {
@@ -1376,8 +1341,6 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
         _isOneTimeCustomer = false;
         _selectedTerms = null;
         _stateOfSupply = 'Select State';
-        _pickedImage = null;
-        _pickedDocument = null;
       });
       _openInvoicePreview(saleOrder, popAfterClose: false);
     } else {
@@ -3036,139 +2999,17 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              _PressScale(
-                onTap: _pickImage,
-                child: Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    color: JoynColors.chipBackground,
-                    border: Border.all(
-                        color: JoynColors.border.withValues(alpha: 0.8),
-                        width: 1.2),
-                    borderRadius: BorderRadius.circular(_P.rMd),
-                  ),
-                  child: _pickedImage != null
-                      ? Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.file(_pickedImage!,
-                            fit: BoxFit.cover),
-                      ),
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: GestureDetector(
-                          onTap: () =>
-                              setState(() => _pickedImage = null),
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: const BoxDecoration(
-                                color: Colors.black54,
-                                shape: BoxShape.circle),
-                            child: const Icon(Icons.close,
-                                size: 12, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                      : Stack(
-                    children: [
-                      Center(
-                        child: Icon(Icons.image_outlined,
-                            size: 36,
-                            color: JoynColors.secondaryText
-                                .withValues(alpha: 0.6)),
-                      ),
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: Container(
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            gradient: _P.primaryGrad,
-                            shape: BoxShape.circle,
-                            boxShadow:
-                            _P.glow(JoynColors.primary, 0.35),
-                          ),
-                          child: const Icon(Icons.add,
-                              size: 14, color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              OrderPhotoTile(controller: _attachments),
             ],
           ),
-          const SizedBox(height: 16),
-          _PressScale(
-            onTap: _pickDocument,
-            child: Container(
-              height: 60,
-              decoration: BoxDecoration(
-                color: JoynColors.chipBackground,
-                borderRadius: BorderRadius.circular(_P.rMd),
-                border: Border.all(
-                    color: JoynColors.border.withValues(alpha: 0.8),
-                    width: 1.2),
-              ),
-              child: Center(
-                child: _pickedDocument != null
-                    ? Row(
-                  children: [
-                    const SizedBox(width: 14),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        gradient: _P.primaryGrad,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: _P.glow(JoynColors.primary, 0.25),
-                      ),
-                      child: const Icon(Icons.description,
-                          color: Colors.white, size: 14),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _pickedDocument!.path.split('/').last,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: JoynTypography.bodyMedium.copyWith(
-                            fontSize: 13,
-                            color: JoynColors.primary,
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () =>
-                          setState(() => _pickedDocument = null),
-                    ),
-                  ],
-                )
-                    : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.description_outlined,
-                        size: 20,
-                        color: JoynColors.secondaryText
-                            .withValues(alpha: 0.7)),
-                    const SizedBox(width: 10),
-                    Text('Add Document',
-                        style: JoynTypography.bodyMedium.copyWith(
-                            fontSize: 14,
-                            color: JoynColors.secondaryText,
-                            fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OrderAttachmentMessage(
+                controller: _attachments, kind: 'photo'),
           ),
+          const SizedBox(height: 16),
+          OrderDocumentTile(controller: _attachments),
+          OrderAttachmentMessage(controller: _attachments, kind: 'document'),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.only(left: 4),

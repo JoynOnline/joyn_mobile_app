@@ -814,7 +814,7 @@ class _ManageInventoryScreenState extends State<ManageInventoryScreen> {
       final skuQuery = _skuCtrl.text.trim().toLowerCase();
       final matchesSku = !_activeFilters.contains('sku') ||
           skuQuery.isEmpty ||
-          item.name.toLowerCase().contains(skuQuery);
+          item.sku.toLowerCase().contains(skuQuery);
 
       final unitQuery = _unitCtrl.text.trim().toLowerCase();
       final matchesUnit = !_activeFilters.contains('unit') ||
@@ -2372,7 +2372,6 @@ class _ManageInventoryScreenState extends State<ManageInventoryScreen> {
                           ),
                         _buildDetailSection(
                             'Stock Information', Icons.inventory_2_outlined, [
-                          _buildDetailRow('Quantity', '${item.qty} ${item.unit}'),
                           _buildDetailRow('Stock', '${item.stock} ${item.unit}'),
                           _buildDetailRow(
                               'Location',

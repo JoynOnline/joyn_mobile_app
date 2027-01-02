@@ -1,6 +1,7 @@
 // lib/features/orders/presentation/widgets/add_order_item_dialog.dart
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
@@ -481,40 +482,20 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
     });
     _nameFocusNode.unfocus();
     HapticFeedback.selectionClick();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Item "$name" added successfully!'),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: JoynColors.success,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        duration: const Duration(seconds: 2),
-      ),
+    ToastService.show(
+      'Item "$name" added successfully!',
+      success: true,
+      duration: const Duration(seconds: 2),
     );
   }
 
   Future<void> _scanBarcodeForItem() async {
     HapticFeedback.lightImpact();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, color: Colors.white)),
-            const SizedBox(width: 12),
-            const Text('Opening scanner...'),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: JoynColors.primary,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        duration: const Duration(seconds: 1),
-      ),
+    ToastService.show(
+      'Opening scanner...',
+      color: ToastService.info,
+      duration: const Duration(seconds: 1),
     );
 
     final scannedCode = await Navigator.of(context).push<String>(
@@ -551,43 +532,20 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
       _selectSavedItem(match);
       HapticFeedback.mediumImpact();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded,
-                  color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Item found: ${match.name}\nCategory: ${match.category}\nStock: ${match.stock}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.success,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          duration: const Duration(seconds: 3),
-        ),
+      ToastService.show(
+        'Item found: ${match.name}\nCategory: ${match.category}\nStock: ${match.stock}',
+        success: true,
+        duration: const Duration(seconds: 3),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('No item found for code "$scannedCode"'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          duration: const Duration(seconds: 3),
-          action: SnackBarAction(
+      ToastService.show(
+        'No item found for code "$scannedCode"',
+        duration: const Duration(seconds: 3),
+        action: SnackBarAction(
             label: 'ADD ITEM',
             textColor: Colors.white,
             onPressed: _openAddNewItemScreen,
           ),
-        ),
       );
     }
   }
@@ -914,15 +872,7 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
 
   void _submit() {
     if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Item name is required'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      ToastService.show('Item name is required');
       return;
     }
     HapticFeedback.mediumImpact();

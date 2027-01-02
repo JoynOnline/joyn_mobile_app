@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -119,21 +120,10 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> with WidgetsBindingObse
     SystemSound.play(SystemSoundType.click);
 
     // Show success
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: 10),
-            Text('Code scanned!', style: JoynTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700, color: Colors.white)),
-          ],
-        ),
-        backgroundColor: JoynColors.success,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        duration: const Duration(milliseconds: 600),
-      ),
+    ToastService.show(
+      'Code scanned!',
+      success: true,
+      duration: const Duration(milliseconds: 600),
     );
 
     // Return after short delay

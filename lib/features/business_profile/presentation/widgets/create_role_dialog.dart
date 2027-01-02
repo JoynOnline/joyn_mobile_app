@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 import '../../../team_management/models/team_member_model.dart';
@@ -90,9 +91,7 @@ class _CreateRoleDialogState extends State<CreateRoleDialog> {
     final roleName = _nameController.text.trim();
 
     if (roleName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Role name is required')),
-      );
+      ToastService.show('Role name is required');
       return;
     }
 
