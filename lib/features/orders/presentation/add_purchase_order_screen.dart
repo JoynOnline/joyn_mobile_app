@@ -1270,8 +1270,9 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
           : DateTime.now(),
     );
 
+    var synced = true;
     if (_isEditing) {
-      await _salesRepository.updatePurchaseOrder(purchaseOrder);
+      synced = await _salesRepository.updatePurchaseOrder(purchaseOrder);
     } else {
       await _salesRepository.insertPurchaseOrder(purchaseOrder);
     }
@@ -1314,10 +1315,14 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
     HapticFeedback.mediumImpact();
     if (!mounted) return;
 
-    ToastService.show(
-      _isEditing ? 'Purchase updated successfully!' : 'Purchase saved successfully!',
-      success: true,
-    );
+    if (!synced) {
+      ToastService.show('Saved locally. Pending sync.', color: ToastService.info);
+    } else {
+      ToastService.show(
+        _isEditing ? 'Purchase updated successfully!' : 'Purchase saved successfully!',
+        success: true,
+      );
+    }
 
     if (andNew && !_isEditing) {
       setState(() {

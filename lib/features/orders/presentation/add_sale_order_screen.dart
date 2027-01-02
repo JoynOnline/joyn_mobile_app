@@ -1311,8 +1311,9 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
           : DateTime.now(),
     );
 
+    var synced = true;
     if (_isEditing) {
-      await _salesRepository.updateSaleOrder(saleOrder);
+      synced = await _salesRepository.updateSaleOrder(saleOrder);
     } else {
       await _salesRepository.insertSaleOrder(saleOrder);
     }
@@ -1321,10 +1322,14 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
     HapticFeedback.mediumImpact();
     if (!mounted) return;
 
-    ToastService.show(
-      _isEditing ? 'Sale updated successfully!' : 'Sale saved successfully!',
-      success: true,
-    );
+    if (!synced) {
+      ToastService.show('Saved locally. Pending sync.', color: ToastService.info);
+    } else {
+      ToastService.show(
+        _isEditing ? 'Sale updated successfully!' : 'Sale saved successfully!',
+        success: true,
+      );
+    }
 
     if (andNew && !_isEditing) {
       setState(() {

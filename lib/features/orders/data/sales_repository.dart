@@ -1129,7 +1129,7 @@ class SalesRepository {
     return getSaleOrders();
   }
 
-  Future<void> updateSaleOrder(SaleOrderModel order) async {
+  Future<bool> updateSaleOrder(SaleOrderModel order) async {
     final db = await _readyDb();
 
     final oldMaps = await db.query(
@@ -1153,13 +1153,12 @@ class SalesRepository {
     await _updateInventoryForSale(order.items);
 
     final sync = await SyncService.getInstance();
-    await sync.queueSaleEdit(order.toApiJson(bizId));
-    await sync.pushSaleEdit(order.id);
+    return sync.syncOrderEdit(OrderKind.sale, order.toApiJson(bizId));
   }
 
   Future<void> deleteSaleOrder(String id) async {
     await _addPendingDelete('pending_deleted_sales', id);
-    await (await SyncService.getInstance()).discardSaleEdit(id);
+    await (await SyncService.getInstance()).discardOrderEdit(OrderKind.sale, id);
     await FileUploadService.discard(FileOwner.sale, id);
     final db = await _readyDb();
     final oldMaps = await db.query(
@@ -1600,6 +1599,8 @@ class SalesRepository {
     String? businessId,
   ]) async {
     try {
+      final sync = await SyncService.getInstance();
+      final pendingAtFetch = sync.pendingPurchaseEditIds;
       final res = await ApiService.fetchPurchaseOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
@@ -1623,13 +1624,19 @@ class SalesRepository {
               o.date,
             ],
           );
+          // The cloud order may match a local row by order number instead of ID.
+          final localId = existing.isEmpty ? o.id : existing.first['id'] as String;
+          final pending = sync.pendingPurchaseEditIds;
+          if (pendingAtFetch.contains(o.id) || pendingAtFetch.contains(localId) ||
+              pending.contains(o.id) || pending.contains(localId)) {
+            continue;
+          }
           if (existing.isNotEmpty) {
-            final oldId = existing.first['id'] as String;
             await db.update(
               'purchase_orders',
               _withBiz(o.toDb(), bizId),
               where: 'id = ?',
-              whereArgs: [oldId],
+              whereArgs: [localId],
             );
           } else {
             await db.insert(
@@ -1647,7 +1654,7 @@ class SalesRepository {
     return getPurchaseOrders();
   }
 
-  Future<void> updatePurchaseOrder(PurchaseOrderModel order) async {
+  Future<bool> updatePurchaseOrder(PurchaseOrderModel order) async {
     final db = await _readyDb();
 
     final oldMaps = await db.query(
@@ -1670,29 +1677,13 @@ class SalesRepository {
 
     await _updateInventoryForPurchase(order.items);
 
-    // Cloud Sync to Backend API
-    final apiPayload = order.toApiJson();
-    try {
-      var res = await ApiService.updatePurchaseOrder(order.id, apiPayload);
-      if (res['notFound'] == true) {
-        res = await ApiService.createPurchaseOrder(apiPayload);
-      }
-      if (res['success'] == true) {
-        debugPrint(
-          '✅ Purchase order #${order.orderNo} updated on cloud backend.',
-        );
-      } else {
-        debugPrint(
-          '⚠️ Failed to sync updated purchase order: ${res['message']}',
-        );
-      }
-    } catch (e) {
-      debugPrint('⚠️ Error syncing updated purchase order: $e');
-    }
+    final sync = await SyncService.getInstance();
+    return sync.syncOrderEdit(OrderKind.purchase, order.toApiJson(bizId));
   }
 
   Future<void> deletePurchaseOrder(String id) async {
     await _addPendingDelete('pending_deleted_purchases', id);
+    await (await SyncService.getInstance()).discardOrderEdit(OrderKind.purchase, id);
     await FileUploadService.discard(FileOwner.purchase, id);
     final db = await _readyDb();
     final oldMaps = await db.query(
