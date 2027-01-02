@@ -282,18 +282,23 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
       createdAt: widget.existingSale?.createdAt ?? DateTime.now(),
     );
 
+    var synced = true;
     if (_isEditMode) {
-      await _salesRepository.updateSaleOrder(sale);
+      synced = await _salesRepository.updateSaleOrder(sale);
     } else {
       await _salesRepository.insertSaleOrder(sale);
     }
 
     if (!mounted) return;
 
-    ToastService.show(
-      _isEditMode ? 'Sale updated!' : 'Sale saved!',
-      success: true,
-    );
+    if (!synced) {
+      ToastService.show('Saved locally. Pending sync.', color: ToastService.info);
+    } else {
+      ToastService.show(
+        _isEditMode ? 'Sale updated!' : 'Sale saved!',
+        success: true,
+      );
+    }
 
     if (andNew) {
       setState(() {

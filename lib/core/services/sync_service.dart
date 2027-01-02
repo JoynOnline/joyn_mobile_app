@@ -8,14 +8,21 @@ import 'api_service.dart';
 import 'file_upload_service.dart';
 import 'toast_service.dart';
 
+enum OrderKind {
+  sale('pending_sale_edits'),
+  purchase('pending_purchase_edits');
+
+  const OrderKind(this.storageKey);
+  final String storageKey;
+}
+
 class SyncService {
   static const String _keyLastSync = 'last_sync_timestamp';
   static const String _keyPendingMutations = 'pending_offline_mutations';
-  static const String _keySaleEdits = 'pending_sale_edits';
 
   static SyncService? _instance;
   static SharedPreferences? _prefs;
-  final _sendingSaleEdits = <String>{};
+  final _sendingEdits = <(OrderKind, String)>{};
 
   SyncService._();
 
@@ -90,46 +97,55 @@ class SyncService {
     await _prefs?.remove(_keyPendingMutations);
   }
 
-  // Delta push handles sale creation and deletion. Edits must use the sale
-  // endpoint, which also reconciles inventory against the previous invoice.
-  Map<String, dynamic> _saleEdits() => jsonDecode(
-    _prefs?.getString(_keySaleEdits) ?? '{}',
+  // Edits use the order endpoints so inventory is reconciled against the old order.
+  Map<String, dynamic> _edits(OrderKind kind) => jsonDecode(
+    _prefs?.getString(kind.storageKey) ?? '{}',
   ) as Map<String, dynamic>;
 
-  Set<String> get pendingSaleEditIds => _saleEdits().keys.toSet();
+  Set<String> get pendingSaleEditIds => _edits(OrderKind.sale).keys.toSet();
+  Set<String> get pendingPurchaseEditIds => _edits(OrderKind.purchase).keys.toSet();
 
-  Future<void> queueSaleEdit(Map<String, dynamic> payload) async {
-    final edits = _saleEdits();
-    edits[payload['id'].toString()] = payload;
-    if (!await _prefs!.setString(_keySaleEdits, jsonEncode(edits))) {
-      throw StateError('Could not persist the pending sale edit');
+  Future<bool> syncOrderEdit(OrderKind kind, Map<String, dynamic> payload) async {
+    final id = payload['id'] as String;
+    final edits = _edits(kind);
+    edits[id] = payload;
+    if (!await _prefs!.setString(kind.storageKey, jsonEncode(edits))) {
+      throw StateError('Could not persist the pending ${kind.name} edit');
     }
+    return _pushEdit(kind, id);
   }
 
-  Future<void> discardSaleEdit(String id) async {
-    final edits = _saleEdits();
+  Future<void> discardOrderEdit(OrderKind kind, String id) async {
+    final edits = _edits(kind);
     if (edits.remove(id) != null) {
-      await _prefs!.setString(_keySaleEdits, jsonEncode(edits));
+      await _prefs!.setString(kind.storageKey, jsonEncode(edits));
     }
   }
 
-  Future<bool> pushSaleEdit(String id) async {
-    if (!_sendingSaleEdits.add(id)) return false;
+  Future<bool> _pushEdit(OrderKind kind, String id) async {
+    final key = (kind, id);
+    if (!_sendingEdits.add(key)) return false;
     try {
-      final edit = _saleEdits()[id] as Map<String, dynamic>?;
+      final edit = _edits(kind)[id] as Map<String, dynamic>?;
       if (edit == null) return true;
       final businessId = edit['businessId'] as String?;
-      var result = await ApiService.updateSaleOrder(id, edit, businessId);
-      if (result['notFound'] == true) {
-        result = await ApiService.createSaleOrder(edit, businessId);
+      final sale = kind == OrderKind.sale;
+      var result = sale
+          ? await ApiService.updateSaleOrder(id, edit, businessId)
+          : await ApiService.updatePurchaseOrder(id, edit, businessId);
+      if (result['notFound'] == true && _edits(kind).containsKey(id)) {
+        result = sale
+            ? await ApiService.createSaleOrder(edit, businessId)
+            : await ApiService.createPurchaseOrder(edit, businessId);
       }
       if (result['success'] != true) return false;
-      if (jsonEncode(_saleEdits()[id]) == jsonEncode(edit)) {
-        await discardSaleEdit(id);
+      // A newer edit may have arrived while this request was in flight.
+      if (jsonEncode(_edits(kind)[id]) == jsonEncode(edit)) {
+        await discardOrderEdit(kind, id);
       }
-      return !_saleEdits().containsKey(id);
+      return !_edits(kind).containsKey(id);
     } finally {
-      _sendingSaleEdits.remove(id);
+      _sendingEdits.remove(key);
     }
   }
 
@@ -181,18 +197,22 @@ class SyncService {
     // Offline sales are on the server now, so their files can follow.
     unawaited(FileUploadService.flush());
 
-    // 2. Pull incremental updates since last sync timestamp
-    for (final id in pendingSaleEditIds) {
-      final edit = _saleEdits()[id] as Map<String, dynamic>?;
-      if (businessId != null && edit?['businessId'] != businessId) continue;
-      if (!await pushSaleEdit(id)) {
-        return {
-          'success': false,
-          'message': 'A sale edit is still pending sync.',
-          'phase': 'push',
-        };
+    var pendingEdits = false;
+    for (final kind in OrderKind.values) {
+      for (final entry in _edits(kind).entries) {
+        if (businessId != null && entry.value['businessId'] != businessId) continue;
+        if (!await _pushEdit(kind, entry.key)) pendingEdits = true;
       }
     }
+    if (pendingEdits) {
+      return {
+        'success': false,
+        'message': 'Order edits are still pending sync.',
+        'phase': 'push',
+      };
+    }
+
+    // 2. Pull incremental updates since last sync timestamp
     final lastSync = getLastSyncTimestamp();
     debugPrint('SyncService: Pulling updates from server since: $lastSync...');
     final pullRes = await ApiService.pullDeltaSync(
@@ -383,9 +403,10 @@ class SyncService {
 
       // 4. Purchase Orders
       final purchases = (delta['purchaseOrders'] as List?) ?? [];
+      final pendingPurchases = pendingPurchaseEditIds;
       for (final po in purchases) {
         final id = po['id']?.toString() ?? '';
-        if (id.isEmpty) continue;
+        if (id.isEmpty || pendingPurchases.contains(id)) continue;
         if (po['isDeleted'] == true || po['isDeleted'] == 1) {
           batch.delete('purchase_orders', where: 'id = ?', whereArgs: [id]);
         } else {
