@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sms_autofill/sms_autofill.dart';
 import '../../../core/services/otp_autofill_service.dart';
+import '../../../core/services/auth_analytics_resolver.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/widgets/joyn_button.dart';
@@ -109,7 +110,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
       });
       if (res['success'] == true) {
         // Go to company selection and clear auth stack so back navigation cannot re-enter OTP
-        context.go('/company-selection');
+        context.go('/company-selection', extra: extractAuthUserId(res));
       } else {
         ToastService.show(res['message'] ?? 'OTP verification failed');
       }

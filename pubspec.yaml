@@ -91,6 +91,8 @@ flutter:
     - assets/joynrealsplash.mp4
     - assets/logoonvideo.png
     - assets/logoicon.jpeg
+    - assets/demo_logo.png
+    - assets/demo_printer.png
     #    - assets/shop.png
     #    - assets/bell.png
     - assets/avatars/

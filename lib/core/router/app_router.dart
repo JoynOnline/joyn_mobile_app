@@ -91,7 +91,7 @@ final GoRouter appRouter = GoRouter(
       path: '/company-selection',
       pageBuilder: (context, state) => CustomTransitionPage(
         key: state.pageKey,
-        child: const CompanySelectionScreen(),
+        child: CompanySelectionScreen(otpUserId: state.extra as String?),
         transitionsBuilder: _slideTransition,
       ),
     ),

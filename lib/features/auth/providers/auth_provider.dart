@@ -606,9 +606,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Phase 1 API Integration: Fetch User Businesses from Backend
-  Future<void> fetchUserBusinessesApi() async {
+  Future<bool> fetchUserBusinessesApi() async {
     final result = await ApiService.fetchMyBusinesses();
-    if (result['success'] == true && result['businesses'] != null) {
+    if (result['success'] == true && result['businesses'] is List) {
       final List<dynamic> rawBusinesses = result['businesses'];
       final List<UserBusinessModel> parsedBusinesses = rawBusinesses
           .map(
@@ -649,7 +649,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         businessName: activeBiz?.businessName ?? '',
         selectedCompany: activeBiz?.businessName,
       );
+      return true;
     }
+    return false;
   }
 
   Future<void> clearDeletedBusiness({
