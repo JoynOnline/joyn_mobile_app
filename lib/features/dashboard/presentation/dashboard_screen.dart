@@ -1143,12 +1143,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               _buildWideActionCard(
                 icon: Icons.qr_code_2_rounded,
                 title: 'Barcode',
-                subtitle: 'Generate barcodes & QR codes',
+                subtitle: 'Print barcode & QR labels',
                 background: const Color(0xFF2159D8),
                 iconBackground: const Color(0xFF4B7BE3),
                 isEnabled: permissions.accessInventory,
                 disabledReason: 'Role ($userRole) has no Barcode access',
-                onTap: _openFlashLabelPro,
+                onTap: () => openLabelPrinting(context),
               ),
             ]),
             const SizedBox(height: 10),
@@ -1227,49 +1227,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-<<<<<<< HEAD
-  Widget _buildBarcodeCard({bool isEnabled = true, String userRole = 'Staff'}) {
-    return GestureDetector(
-      onTap: () {
-        if (!isEnabled) {
-          HapticFeedback.lightImpact();
-          _showSnack('Access Restricted: Role ($userRole) does not have permission for Barcodes/Inventory.', isError: true);
-          return;
-        }
-        openLabelPrinting(context);
-      },
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          gradient: isEnabled
-              ? const LinearGradient(
-                  colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : const LinearGradient(
-                  colors: [Color(0xFF94A3B8), Color(0xFF64748B)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-=======
-  Future<void> _openFlashLabelPro() async {
-    const channel = MethodChannel('com.joynonline.app/launcher');
-    const pkg = 'com.flashlabel.flashlabelpro';
-    const storeUrl =
-        'https://play.google.com/store/apps/details?id=com.flashlabel.flashlabelpro';
-    try {
-      await channel.invokeMethod('openAppOrStore', {
-        'packageName': pkg,
-        'playStoreUrl': storeUrl,
-      });
-    } catch (_) {
-      if (mounted) {
-        _showSnack('Unable to open FlashLabel Pro.', isError: true);
-      }
-    }
-  }
-
   Widget _buildWideActionCard({
     required IconData icon,
     required String title,
@@ -1317,7 +1274,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ? iconBackground
                       : Colors.white.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(13),
->>>>>>> MERGE_HEAD
                 ),
                 child: Icon(
                   isEnabled ? icon : Icons.lock_outline_rounded,
@@ -1357,20 +1313,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ],
                 ),
               ),
-<<<<<<< HEAD
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              isEnabled ? 'Print barcode / QR labels' : 'Access restricted by firm owner',
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 11,
-                height: 1.2,
-                fontWeight: FontWeight.w500,
-=======
               const SizedBox(width: 5),
               Container(
                 width: 34,
@@ -1386,7 +1328,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   color: Colors.white,
                   size: 18,
                 ),
->>>>>>> MERGE_HEAD
               ),
             ],
           ),

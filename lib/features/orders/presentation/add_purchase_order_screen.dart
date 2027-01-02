@@ -672,20 +672,9 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
       }
     } else {
       if (mounted) {
-<<<<<<< HEAD
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(problem),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            duration: const Duration(seconds: 3),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-=======
         ToastService.show(
-          'No item found with barcode "$barcode"',
+          problem,
           duration: const Duration(seconds: 3),
->>>>>>> MERGE_HEAD
         );
       }
     }

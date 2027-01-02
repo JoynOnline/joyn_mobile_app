@@ -532,26 +532,14 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
         duration: const Duration(seconds: 3),
       );
     } else {
-<<<<<<< HEAD
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(problem),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          duration: const Duration(seconds: 3),
-          action: SnackBarAction(
-=======
       ToastService.show(
-        'No item found for code "$scannedCode"',
+        problem,
         duration: const Duration(seconds: 3),
         action: SnackBarAction(
->>>>>>> MERGE_HEAD
-            label: 'ADD ITEM',
-            textColor: Colors.white,
-            onPressed: () => _openAddNewItemScreen(scannedCode),
-          ),
+          label: 'ADD ITEM',
+          textColor: Colors.white,
+          onPressed: () => _openAddNewItemScreen(scannedCode),
+        ),
       );
     }
   }
