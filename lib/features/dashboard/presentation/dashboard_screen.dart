@@ -13,6 +13,7 @@ import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'business_setup_bottom_sheet.dart';
+import 'widgets/brush_highlight_name.dart';
 import 'package:joyn/core/widgets/joyn_logout_dialog.dart';
 import 'package:joyn/features/barcode/flashlabel/screens/new_label_screen.dart';
 import 'package:joyn/features/barcode/presentation/newlable_screen.dart';
@@ -58,6 +59,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void _returnFromSales() {
     setState(() => _bottomNavIndex = _tabBeforeSales);
   }
+
   bool _hasTriggeredPopup = false;
   int _unreadNotifications = 0;
 
@@ -454,6 +456,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final repo = SalesRepository();
     List<PartyModel> parties = [];
     try {
+      // Parties are stored on the server. Pull them first so the picker is not
+      // empty until the party list has been opened. Offline, local parties are used.
+      await repo.pullPartiesFromCloud().catchError((_) => false);
       parties = await repo.getParties();
     } catch (e) {
       if (!mounted) return;
@@ -651,17 +656,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Flexible(
-                            child: Text(
-                              appBarTitle,
-                              style: JoynTypography.bodyLarge.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 20,
-                                letterSpacing: -0.4,
-                                color: const Color(0xFF1A1A1F),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: BrushHighlightName(name: appBarTitle),
                           ),
                           const SizedBox(width: 4),
                           const Icon(

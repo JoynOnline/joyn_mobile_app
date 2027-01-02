@@ -8,8 +8,8 @@ import '../../../core/database/database_helper.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/file_upload_service.dart';
 import '../../../core/services/sync_service.dart';
+import '../../../core/services/transaction_change_bus.dart';
 import '../../../core/services/toast_service.dart';
-import '../../../core/services/analytics_service.dart';
 import 'package:joyn/features/orders/models/sales_models.dart';
 
 /// A location could not be saved; [message] says why.
@@ -361,6 +361,62 @@ class SalesRepository {
   }
 
   /// Upsert party strictly from remote sync — NEVER triggers ApiService.createParty
+  /// Pulls the active business's parties from the server into local SQLite, so
+  /// party pickers work before the party list has been opened. Parties already
+  /// on this phone (same id or name) are kept as they are, as on the party list.
+  /// Returns false when the server gave no parties; local parties still work.
+  Future<bool> pullPartiesFromCloud() async {
+    final res = await ApiService.fetchParties();
+    final rawList = (res['parties'] ?? res['data']) as List? ?? [];
+    if (rawList.isEmpty) return false;
+
+    final localParties = await getParties();
+    final localIds = localParties.map((p) => p.id).toSet();
+    final localNames = localParties
+        .map((p) => p.name.trim().toLowerCase())
+        .toSet();
+
+    var updated = false;
+    for (final raw in rawList) {
+      final pMap = raw as Map<String, dynamic>;
+      final pid = (pMap['id'] ?? pMap['party_id'] ?? '').toString();
+      final pName = (pMap['name'] ?? '').toString().trim().toLowerCase();
+      if (pid.isEmpty ||
+          localIds.contains(pid) ||
+          (pName.isNotEmpty && localNames.contains(pName))) {
+        continue;
+      }
+      await upsertPartyFromRemote(
+        PartyModel(
+          id: pid,
+          name: pMap['name']?.toString() ?? '',
+          category: pMap['category']?.toString() ?? '',
+          contactNumber: (pMap['contact_number'] ?? pMap['phone'] ?? '')
+              .toString(),
+          email: pMap['email']?.toString() ?? '',
+          address: (pMap['billing_address'] ?? pMap['address'] ?? '')
+              .toString(),
+          city: pMap['city']?.toString() ?? '',
+          partyType: (pMap['party_type'] ?? pMap['type'] ?? 'customer')
+              .toString(),
+          priorityLevel: (pMap['priority_level'] ?? 'medium').toString(),
+          photoPath: '',
+          createdAt:
+              DateTime.tryParse(pMap['created_at']?.toString() ?? '') ??
+              DateTime.now(),
+          openingBalance: (pMap['opening_balance'] as num?)?.toDouble() ?? 0,
+          balanceType: (pMap['balance_type'] ?? 'toReceive').toString(),
+          creditLimit: (pMap['credit_limit'] as num?)?.toDouble() ?? 0,
+          partyNumber: (pMap['party_number'] as num?)?.toInt(),
+          partyCode: pMap['party_code']?.toString(),
+        ),
+      );
+      updated = true;
+    }
+    if (await syncPartyPhotos(rawList)) updated = true;
+    return updated;
+  }
+
   Future<void> upsertPartyFromRemote(PartyModel party) async {
     final db = await _readyDb();
     // Remote lists do not carry the photo, so keep the one on this phone.
@@ -867,10 +923,6 @@ class SalesRepository {
       previousPhoto,
     );
 
-    if (existingByName.isEmpty) {
-      await AnalyticsService.logItemAdded(platform: AnalyticsService.platform);
-    }
-
     return itemToSave;
   }
 
@@ -1053,6 +1105,7 @@ class SalesRepository {
               debugPrint(
                 '✅ Sales invoice #${order.invoiceNo} synced to cloud backend.',
               );
+              TransactionChangeBus.notify();
             } else {
               final sync = await SyncService.getInstance();
               await sync.queueMutation(
@@ -1137,12 +1190,20 @@ class SalesRepository {
     await _updateInventoryForSale(order.items);
 
     final sync = await SyncService.getInstance();
-    return sync.syncOrderEdit(OrderKind.sale, order.toApiJson(bizId));
+    final saved = await sync.syncOrderEdit(
+      OrderKind.sale,
+      order.toApiJson(bizId),
+    );
+    if (saved) TransactionChangeBus.notify();
+    return saved;
   }
 
   Future<void> deleteSaleOrder(String id) async {
     await _addPendingDelete('pending_deleted_sales', id);
-    await (await SyncService.getInstance()).discardOrderEdit(OrderKind.sale, id);
+    await (await SyncService.getInstance()).discardOrderEdit(
+      OrderKind.sale,
+      id,
+    );
     await FileUploadService.discard(FileOwner.sale, id);
     final db = await _readyDb();
     final oldMaps = await db.query(
@@ -1159,6 +1220,7 @@ class SalesRepository {
       final res = await ApiService.deleteSaleOrder(id);
       if (res['success'] == true) {
         await _removePendingDelete('pending_deleted_sales', id);
+        TransactionChangeBus.notify();
       } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(
@@ -1274,7 +1336,9 @@ class SalesRepository {
     final apiPayload = payment.toApiJson();
     if (!payment.hasValidDate) {
       // Saved locally; never queued for sync, because the backend would reject the date forever.
-      debugPrint('Payment #${payment.receiptNo} not sent to cloud: invalid date "${payment.date}".');
+      debugPrint(
+        'Payment #${payment.receiptNo} not sent to cloud: invalid date "${payment.date}".',
+      );
       return;
     }
     try {
@@ -1284,6 +1348,7 @@ class SalesRepository {
               debugPrint(
                 '✅ Payment receipt #${payment.receiptNo} synced to cloud backend.',
               );
+              TransactionChangeBus.notify();
             } else {
               final sync = await SyncService.getInstance();
               await sync.queueMutation(
@@ -1343,6 +1408,7 @@ class SalesRepository {
       final res = await ApiService.deletePayment(id);
       if (res['success'] == true) {
         await _removePendingDelete('pending_deleted_payments', id);
+        TransactionChangeBus.notify();
       } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(
@@ -1549,6 +1615,7 @@ class SalesRepository {
               debugPrint(
                 '✅ Purchase order #${order.orderNo} synced to cloud backend.',
               );
+              TransactionChangeBus.notify();
             } else {
               final sync = await SyncService.getInstance();
               await sync.queueMutation(
@@ -1603,10 +1670,14 @@ class SalesRepository {
             ],
           );
           // The cloud order may match a local row by order number instead of ID.
-          final localId = existing.isEmpty ? o.id : existing.first['id'] as String;
+          final localId = existing.isEmpty
+              ? o.id
+              : existing.first['id'] as String;
           final pending = sync.pendingPurchaseEditIds;
-          if (pendingAtFetch.contains(o.id) || pendingAtFetch.contains(localId) ||
-              pending.contains(o.id) || pending.contains(localId)) {
+          if (pendingAtFetch.contains(o.id) ||
+              pendingAtFetch.contains(localId) ||
+              pending.contains(o.id) ||
+              pending.contains(localId)) {
             continue;
           }
           if (existing.isNotEmpty) {
@@ -1656,12 +1727,20 @@ class SalesRepository {
     await _updateInventoryForPurchase(order.items);
 
     final sync = await SyncService.getInstance();
-    return sync.syncOrderEdit(OrderKind.purchase, order.toApiJson(bizId));
+    final saved = await sync.syncOrderEdit(
+      OrderKind.purchase,
+      order.toApiJson(bizId),
+    );
+    if (saved) TransactionChangeBus.notify();
+    return saved;
   }
 
   Future<void> deletePurchaseOrder(String id) async {
     await _addPendingDelete('pending_deleted_purchases', id);
-    await (await SyncService.getInstance()).discardOrderEdit(OrderKind.purchase, id);
+    await (await SyncService.getInstance()).discardOrderEdit(
+      OrderKind.purchase,
+      id,
+    );
     await FileUploadService.discard(FileOwner.purchase, id);
     final db = await _readyDb();
     final oldMaps = await db.query(
@@ -1681,6 +1760,7 @@ class SalesRepository {
       final res = await ApiService.deletePurchaseOrder(id);
       if (res['success'] == true) {
         await _removePendingDelete('pending_deleted_purchases', id);
+        TransactionChangeBus.notify();
       } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(
@@ -1983,7 +2063,8 @@ class SalesRepository {
       final name = (m['name'] as String?)?.trim() ?? '';
       if (name.isNotEmpty) byKey.putIfAbsent(name.toLowerCase(), () => name);
     }
-    final list = byKey.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final list = byKey.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return list;
   }
 
@@ -1998,22 +2079,29 @@ class SalesRepository {
         await db.transaction((txn) async {
           await txn.delete('locations');
           for (final raw in res['locations'] as List) {
-            final name = (raw is Map ? raw['name'] : raw)?.toString().trim() ?? '';
+            final name =
+                (raw is Map ? raw['name'] : raw)?.toString().trim() ?? '';
             if (name.isNotEmpty) {
-              await txn.insert(
-                'locations',
-                {'name': name, 'createdAt': now},
-                conflictAlgorithm: ConflictAlgorithm.ignore,
-              );
+              await txn.insert('locations', {
+                'name': name,
+                'createdAt': now,
+              }, conflictAlgorithm: ConflictAlgorithm.ignore);
             }
           }
           // Keep offline changes that the server has not received yet.
-          final pending = (await SyncService.getInstance()).getPendingMutations();
+          final pending = (await SyncService.getInstance())
+              .getPendingMutations();
           for (final m in (pending['locations'] as List?) ?? const []) {
-            await txn.delete('locations',
-                where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [m['name']]);
+            await txn.delete(
+              'locations',
+              where: 'LOWER(TRIM(name)) = LOWER(?)',
+              whereArgs: [m['name']],
+            );
             if (m['isDeleted'] != 1) {
-              await txn.insert('locations', {'name': m['name'], 'createdAt': now});
+              await txn.insert('locations', {
+                'name': m['name'],
+                'createdAt': now,
+              });
             }
           }
         });
@@ -2027,16 +2115,23 @@ class SalesRepository {
   /// Queued under its lowercase name, so only the latest change to a location is
   /// kept. With [onlyIfQueued], it only replaces an older change still waiting,
   /// which would otherwise undo this one at the next sync.
-  Future<void> _queueLocation(String name,
-      {required bool isDeleted, bool onlyIfQueued = false}) async {
+  Future<void> _queueLocation(
+    String name, {
+    required bool isDeleted,
+    bool onlyIfQueued = false,
+  }) async {
     final sync = await SyncService.getInstance();
     final queued = (sync.getPendingMutations()['locations'] as List?) ?? [];
-    if (onlyIfQueued && !queued.any((m) => m['id'] == name.toLowerCase())) return;
-    await sync.queueMutation(collection: 'locations', data: {
-      'id': name.toLowerCase(),
-      'name': name,
-      'isDeleted': isDeleted ? 1 : 0,
-    });
+    if (onlyIfQueued && !queued.any((m) => m['id'] == name.toLowerCase()))
+      return;
+    await sync.queueMutation(
+      collection: 'locations',
+      data: {
+        'id': name.toLowerCase(),
+        'name': name,
+        'isDeleted': isDeleted ? 1 : 0,
+      },
+    );
   }
 
   /// Saves a location and returns the name to use: the existing spelling when
@@ -2059,21 +2154,26 @@ class SalesRepository {
       if (existing != null) return existing;
       if (res['offline'] != true) {
         throw LocationSaveException(
-            res['message']?.toString() ?? 'Failed to save location.');
+          res['message']?.toString() ?? 'Failed to save location.',
+        );
       }
       await _queueLocation(cleanName, isDeleted: false);
     }
     final location = res['location'];
-    final serverName = location is Map ? location['name']?.toString().trim() ?? '' : '';
+    final serverName = location is Map
+        ? location['name']?.toString().trim() ?? ''
+        : '';
     final savedName = serverName.isNotEmpty ? serverName : cleanName;
     final db = await _readyDb();
-    await db.delete('locations',
-        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [savedName]);
-    await db.insert(
+    await db.delete(
       'locations',
-      {'name': savedName, 'createdAt': DateTime.now().toIso8601String()},
-      conflictAlgorithm: ConflictAlgorithm.ignore,
+      where: 'LOWER(TRIM(name)) = LOWER(?)',
+      whereArgs: [savedName],
     );
+    await db.insert('locations', {
+      'name': savedName,
+      'createdAt': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
     return savedName;
   }
 
@@ -2105,8 +2205,11 @@ class SalesRepository {
       return res['message']?.toString() ?? 'Failed to delete location.';
     }
     final db = await _readyDb();
-    await db.delete('locations',
-        where: 'LOWER(TRIM(name)) = LOWER(?)', whereArgs: [cleanName]);
+    await db.delete(
+      'locations',
+      where: 'LOWER(TRIM(name)) = LOWER(?)',
+      whereArgs: [cleanName],
+    );
     return null;
   }
 }
