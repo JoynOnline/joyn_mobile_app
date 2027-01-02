@@ -9,7 +9,6 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/file_upload_service.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/services/toast_service.dart';
-import '../../../core/services/analytics_service.dart';
 import 'package:joyn/features/orders/models/sales_models.dart';
 
 /// A location could not be saved; [message] says why.
@@ -866,10 +865,6 @@ class SalesRepository {
       photoPath,
       previousPhoto,
     );
-
-    if (existingByName.isEmpty) {
-      await AnalyticsService.logItemAdded(platform: AnalyticsService.platform);
-    }
 
     return itemToSave;
   }

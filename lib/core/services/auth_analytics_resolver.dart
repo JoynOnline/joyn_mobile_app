@@ -36,7 +36,7 @@ AuthAnalyticsDecision resolveAuthAnalytics(Map<String, dynamic> result) {
     return const AuthAnalyticsDecision(event: AuthAnalyticsEvent.none);
   }
 
-  final userId = _extractUserId(result);
+  final userId = extractAuthUserId(result);
   final isNewUser = _extractIsNewUser(result);
 
   final missing = <String>[
@@ -82,7 +82,7 @@ String describeAuthResponseShape(Map<String, dynamic> result) {
 /// First non-empty ID among the keys the backend has used for the user.
 /// Order matches the previous implementation so existing responses resolve
 /// to the same ID.
-String? _extractUserId(Map<String, dynamic> result) {
+String? extractAuthUserId(Map<String, dynamic> result) {
   final rawUser = result['user'];
   final user = rawUser is Map
       ? Map<String, dynamic>.from(rawUser)
