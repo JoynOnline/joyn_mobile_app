@@ -8,6 +8,8 @@ import '../../../core/services/api_service.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../dashboard/presentation/business_setup_bottom_sheet.dart';
+import 'demo_booking_dialog.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
 
 class _Premium {
@@ -62,7 +64,9 @@ class _Premium {
 }
 
 class CompanySelectionScreen extends ConsumerStatefulWidget {
-  const CompanySelectionScreen({super.key});
+  const CompanySelectionScreen({super.key, this.otpUserId});
+
+  final String? otpUserId;
 
   @override
   ConsumerState<CompanySelectionScreen> createState() =>
@@ -79,11 +83,31 @@ class _CompanySelectionScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       try {
-        await ref.read(authProvider.notifier).fetchUserBusinessesApi();
+        final loaded = await ref.read(authProvider.notifier).fetchUserBusinessesApi();
+        if (!loaded) return;
       } finally {
         if (mounted) setState(() => _loadingMessage = null);
       }
+      if (mounted && widget.otpUserId != null) {
+        await _showWelcomeDemo(widget.otpUserId!);
+      }
     });
+  }
+
+  Future<void> _showWelcomeDemo(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'demo_shown_$userId';
+    if (!mounted || prefs.getBool(key) == true) return;
+    final auth = ref.read(authProvider);
+    if (auth.userBusinesses.isNotEmpty || auth.createdBusinesses.isNotEmpty ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final dialog = showDialog<void>(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (_) => const DemoBookingDialog(),
+    );
+    await prefs.setBool(key, true);
+    await dialog;
   }
 
   Future<void> _handleExistingCompanySelect(

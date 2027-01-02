@@ -12,6 +12,19 @@ class ApiService {
   // static String baseUrl = 'http://10.118.129.219:3002/api/v1';
   // static const String baseUrl = 'http://192.168.1.13:3002/api/v1';
 
+  static Future<bool> bookDemo(Map<String, String> details) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/forms/demo'),
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        body: jsonEncode(details),
+      ).timeout(const Duration(seconds: 15));
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } on Exception {
+      return false;
+    }
+  }
+
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_keyAuthToken);
