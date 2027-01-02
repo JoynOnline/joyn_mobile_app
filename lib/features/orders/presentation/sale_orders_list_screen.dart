@@ -26,7 +26,9 @@ enum _SortOption { dateDesc, dateAsc, amountHigh, amountLow, customerAsc }
 
 // ==================== Main Screen ====================
 class SaleOrdersListScreen extends StatefulWidget {
-  const SaleOrdersListScreen({super.key});
+  const SaleOrdersListScreen({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   State<SaleOrdersListScreen> createState() => _SaleOrdersListScreenState();
@@ -526,9 +528,10 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                       child: OrderListHeader(
                         title: 'Sales',
                         subtitle: subtitle,
-                        onBack: Navigator.of(context).canPop()
-                            ? () => context.pop()
-                            : null,
+                        onBack: widget.onBack ??
+                            (Navigator.of(context).canPop()
+                                ? () => context.pop()
+                                : null),
                         onSort: _showSortSheet,
                         onFilterSettings: () =>
                             showOrderFilterSettings(context, _filters),

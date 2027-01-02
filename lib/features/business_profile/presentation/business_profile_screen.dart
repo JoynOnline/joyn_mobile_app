@@ -19,7 +19,9 @@ import '../../../core/theme/joyn_typography.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/photo_picker.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/utils/mobile_number_utility.dart';
 import '../../../core/widgets/joyn_button.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../team_management/data/role_repository.dart';
 import '../../team_management/data/team_member_repository.dart';
@@ -134,6 +136,7 @@ class _BusinessProfileScreenState
   late TextEditingController _gstController;
   late TextEditingController _phone1Controller;
   late TextEditingController _phone2Controller;
+  String? _phone1Error;
   late TextEditingController _emailController;
   late TextEditingController _websiteController;
   late TextEditingController _addressController;
@@ -901,6 +904,20 @@ class _BusinessProfileScreenState
   }
 
   Future<void> _saveProfile() async {
+    final phone1Error = MobileNumberUtility.validate(_phone1Controller.text, required: true);
+    setState(() {
+      _phone1Error = phone1Error;
+    });
+    if (phone1Error != null) {
+      return;
+    }
+    final phone2Error = MobileNumberUtility.validate(_phone2Controller.text);
+    if (phone2Error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(phone2Error)),
+      );
+      return;
+    }
     await ref.read(authProvider.notifier).saveFullBusinessProfile(
       businessName: _businessNameController.text.trim(),
       ownerName: _ownerNameController.text.trim(),
@@ -1743,31 +1760,31 @@ class _BusinessProfileScreenState
           onChanged: (val) => setState(() => _showBusinessTypeOnCard = val),
         ),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _buildDropdownField(
-                label: 'Business Category',
-                value: _selectedCategory,
-                items: _categories,
-                icon: Icons.category_outlined,
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedCategory = val);
-                },
+        LayoutBuilder(
+          builder: (context, constraints) => _buildDropdownField(
+            label: 'Business Category',
+            value: _selectedCategory,
+            items: _categories,
+            menuWidth: constraints.maxWidth,
+            icon: Icons.category_outlined,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline, size: 22),
+                color: JoynColors.primary,
+                tooltip: 'Add Category',
+                onPressed: _showAddCategoryDialog,
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: JoynColors.primary, size: 26),
-              tooltip: 'Add Category',
-              onPressed: _showAddCategoryDialog,
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 24),
-              tooltip: 'Delete Selected Category',
-              onPressed: _deleteSelectedCategory,
-            ),
-          ],
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 22),
+                color: Colors.red,
+                tooltip: 'Delete Selected Category',
+                onPressed: _deleteSelectedCategory,
+              ),
+            ],
+            onChanged: (val) {
+              if (val != null) setState(() => _selectedCategory = val);
+            },
+          ),
         ),
         const SizedBox(height: 8),
         _buildShowOnCardToggle(
@@ -1782,20 +1799,24 @@ class _BusinessProfileScreenState
   Widget _buildContactCard() {
     return _buildFormCard(
       children: [
-        _buildFormField(
-          label: 'Phone Number 1 *',
-          hintText: 'Enter phone number',
+        JoynInternationalPhoneField(
+          label: 'Phone Number 1',
           controller: _phone1Controller,
-          keyboardType: TextInputType.phone,
-          icon: Icons.phone_outlined,
+          required: true,
+          errorText: _phone1Error,
+          onChanged: (value) {
+            if (_phone1Error != null) {
+              setState(() {
+                _phone1Error = MobileNumberUtility.validate(value, required: true);
+              });
+            }
+          },
         ),
         const SizedBox(height: 14),
-        _buildFormField(
+        JoynInternationalPhoneField(
           label: 'Phone Number 2',
           hintText: 'Enter secondary number',
           controller: _phone2Controller,
-          keyboardType: TextInputType.phone,
-          icon: Icons.phone_outlined,
         ),
         const SizedBox(height: 14),
         _buildFormField(
@@ -2477,18 +2498,26 @@ class _BusinessProfileScreenState
     required List<String> items,
     required ValueChanged<String?> onChanged,
     IconData? icon,
+    double? menuWidth,
+    List<Widget> actions = const [],
   }) {
+    final fieldLabel = Text(
+      label,
+      style: JoynTypography.bodyMedium.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: JoynColors.secondaryText,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: JoynTypography.bodyMedium.copyWith(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: JoynColors.secondaryText,
+        if (actions.isEmpty)
+          fieldLabel
+        else
+          Row(
+            children: [Expanded(child: fieldLabel), ...actions],
           ),
-        ),
         const SizedBox(height: 6),
         Container(
           height: 54,
@@ -2515,8 +2544,28 @@ class _BusinessProfileScreenState
               Expanded(
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: items.contains(value) ? value : items.first,
+                    value: items.contains(value)
+                        ? value
+                        : (items.isEmpty ? null : items.first),
                     isExpanded: true,
+                    menuWidth: menuWidth,
+                    menuMaxHeight: menuWidth == null ? null : 360,
+                    itemHeight: menuWidth == null ? kMinInteractiveDimension : null,
+                    selectedItemBuilder: menuWidth == null
+                        ? null
+                        : (context) => items.map((item) {
+                            return Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Tooltip(
+                                message: item,
+                                child: Text(
+                                  item,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            );
+                          }).toList(),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded, color: JoynColors.primary, size: 20),
                     style: JoynTypography.bodyLarge.copyWith(fontSize: 15, color: JoynColors.primary, fontWeight: FontWeight.w600),
                     borderRadius: BorderRadius.circular(16),
@@ -2525,7 +2574,15 @@ class _BusinessProfileScreenState
                       onChanged(val);
                     },
                     items: items.map((String item) {
-                      return DropdownMenuItem<String>(value: item, child: Text(item));
+                      return DropdownMenuItem<String>(
+                        value: item,
+                        child: menuWidth == null
+                            ? Text(item)
+                            : Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: Text(item),
+                              ),
+                      );
                     }).toList(),
                   ),
                 ),

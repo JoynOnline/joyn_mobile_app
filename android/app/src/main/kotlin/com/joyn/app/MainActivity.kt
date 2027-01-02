@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import android.os.Parcelable
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.phone.SmsRetriever
 import com.google.android.gms.common.api.CommonStatusCodes
@@ -104,20 +105,16 @@ class MainActivity : FlutterActivity() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != SmsRetriever.SMS_RETRIEVED_ACTION) return
                 val extras = intent.extras ?: return
-                val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    extras.getParcelable(SmsRetriever.EXTRA_STATUS, Status::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    extras.get(SmsRetriever.EXTRA_STATUS) as? Status
-                } ?: return
+                // Avoid the typed Bundle getter, which can crash on Android 13.
+                @Suppress("DEPRECATION")
+                val status = extras.getParcelable<Parcelable>(SmsRetriever.EXTRA_STATUS) as? Status
+                    ?: return
 
                 if (status.statusCode == CommonStatusCodes.SUCCESS && !isConsentPending) {
-                    val consentIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        extras.getParcelable(SmsRetriever.EXTRA_CONSENT_INTENT, Intent::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        extras.getParcelable(SmsRetriever.EXTRA_CONSENT_INTENT)
-                    }
+                    @Suppress("DEPRECATION")
+                    val consentIntent = extras.getParcelable<Parcelable>(
+                        SmsRetriever.EXTRA_CONSENT_INTENT
+                    ) as? Intent
                     if (consentIntent != null) {
                         isConsentPending = true
                         try {

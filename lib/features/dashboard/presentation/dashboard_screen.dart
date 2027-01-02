@@ -56,6 +56,11 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   int _bottomNavIndex = 0;
+  int _tabBeforeSales = 0;
+
+  void _returnFromSales() {
+    setState(() => _bottomNavIndex = _tabBeforeSales);
+  }
   bool _hasTriggeredPopup = false;
   int _unreadNotifications = 0;
 
@@ -466,7 +471,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         break;
       case 1:
         body = authState.permissions.accessSales
-            ? const SaleOrdersListScreen()
+            ? SaleOrdersListScreen(onBack: _returnFromSales)
             : _buildAccessDeniedView('Sales', authState.userRole);
         break;
       case 2:
@@ -485,6 +490,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
+        if (_bottomNavIndex == 1) {
+          _returnFromSales();
+          return;
+        }
         final shouldExit = await _showExitConfirmationDialog();
         if (shouldExit) {
           SystemNavigator.pop();
@@ -669,6 +678,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   return;
                 }
                 setState(() {
+                  if (index == 1 && _bottomNavIndex != 1) {
+                    _tabBeforeSales = _bottomNavIndex;
+                  }
                   _bottomNavIndex = index;
                 });
               },

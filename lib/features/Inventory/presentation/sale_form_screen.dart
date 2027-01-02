@@ -14,8 +14,10 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/utils/uuid_helper.dart';
+import '../../../core/utils/mobile_number_utility.dart';
 import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 
 const List<String> _kPaymentTypes = ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Cheque'];
 
@@ -45,6 +47,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
 
   late final _customerNameController = TextEditingController(text: widget.existingSale?.customerName ?? widget.party.name);
   late final _customerPhoneController = TextEditingController(text: widget.existingSale?.customerPhone ?? widget.party.contactNumber);
+  String? _customerPhoneError;
   late final _totalAmountController = TextEditingController(text: widget.existingSale != null ? widget.existingSale!.totalAmount.toStringAsFixed(2) : '');
   late final _receivedController = TextEditingController(text: widget.existingSale != null ? widget.existingSale!.receivedAmount.toStringAsFixed(2) : '');
   late final _descriptionController = TextEditingController(text: widget.existingSale?.description ?? '');
@@ -249,6 +252,13 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
       ToastService.show('Customer Name is required');
       return;
     }
+    final phoneError = MobileNumberUtility.validate(_customerPhoneController.text, required: true);
+    setState(() {
+      _customerPhoneError = phoneError;
+    });
+    if (phoneError != null) {
+      return;
+    }
     if (_totalAmount <= 0) {
       ToastService.show('Enter a total amount');
       return;
@@ -440,7 +450,19 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
           const SizedBox(height: 8),
           _labeledField(label: 'Customer Name *', controller: _customerNameController),
           const SizedBox(height: 14),
-          _labeledField(label: 'Phone Number', controller: _customerPhoneController, keyboardType: TextInputType.phone),
+          JoynInternationalPhoneField(
+            label: 'Phone Number',
+            controller: _customerPhoneController,
+            required: true,
+            errorText: _customerPhoneError,
+            onChanged: (value) {
+              if (_customerPhoneError != null) {
+                setState(() {
+                  _customerPhoneError = MobileNumberUtility.validate(value, required: true);
+                });
+              }
+            },
+          ),
           const SizedBox(height: 14),
           InkWell(
             onTap: _addItemsDialog,

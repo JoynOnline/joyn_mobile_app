@@ -3,6 +3,8 @@ import 'package:joyn/core/services/toast_service.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
+import '../../../../core/utils/mobile_number_utility.dart';
+import '../../../../core/widgets/joyn_international_phone_field.dart';
 
 class AddQuotationScreen extends StatefulWidget {
   const AddQuotationScreen({super.key});
@@ -42,6 +44,7 @@ class _AddQuotationScreenState extends State<AddQuotationScreen> {
 
   DateTime _expiryDate = DateTime.now().add(const Duration(days: 15));
   bool _isSaving = false;
+  String? _customerPhoneError;
 
   final List<_LineItem> _items = [];
 
@@ -95,6 +98,12 @@ class _AddQuotationScreenState extends State<AddQuotationScreen> {
 
   Future<void> _saveQuotation() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final phoneError = MobileNumberUtility.validate(_customerPhoneCtrl.text, required: true);
+    setState(() {
+      _customerPhoneError = phoneError;
+    });
+    if (phoneError != null) return;
 
     final validItems = _items.where((i) => i.nameCtrl.text.trim().isNotEmpty).toList();
     if (validItems.isEmpty) {
@@ -220,14 +229,18 @@ class _AddQuotationScreenState extends State<AddQuotationScreen> {
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter customer name' : null,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
+                    JoynInternationalPhoneField(
                       controller: _customerPhoneCtrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone Number (Optional)',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.phone_outlined),
-                      ),
+                      label: 'Phone Number',
+                      required: true,
+                      errorText: _customerPhoneError,
+                      onChanged: (value) {
+                        if (_customerPhoneError != null) {
+                          setState(() {
+                            _customerPhoneError = MobileNumberUtility.validate(value, required: true);
+                          });
+                        }
+                      },
                     ),
                     const SizedBox(height: 12),
                     InkWell(

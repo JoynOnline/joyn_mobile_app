@@ -16,6 +16,8 @@ import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/utils/uuid_helper.dart';
+import '../../../core/utils/mobile_number_utility.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 
 
 // ==================== Premium Helpers ====================
@@ -1252,6 +1254,17 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
       return;
     }
 
+    if (!_isOneTimeCustomer) {
+      final phoneError = MobileNumberUtility.validate(_phoneController.text);
+      if (phoneError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(phoneError),
+          behavior: SnackBarBehavior.floating,
+        ));
+        return;
+      }
+    }
+
     final total = _items.fold(0.0, (sum, item) => sum + item.total);
 
     final saleOrder = SaleOrderModel(
@@ -1950,11 +1963,9 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
           ),
           if (!_isOneTimeCustomer) ...[
             const SizedBox(height: 14),
-            _premiumField(
+            JoynInternationalPhoneField(
               label: 'Phone Number',
               controller: _phoneController,
-              icon: Icons.call_outlined,
-              keyboardType: TextInputType.phone,
             ),
           ],
         ],
@@ -2424,81 +2435,100 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
       onLongPress: () => _removeItem(item.id),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: JoynColors.chipBackground,
           borderRadius: BorderRadius.circular(_P.rMd),
           border: Border.all(color: JoynColors.border.withValues(alpha: 0.5)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    gradient: _P.primaryGrad,
-                    borderRadius: BorderRadius.circular(6),
-                    boxShadow: _P.glow(JoynColors.primary, 0.25),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          gradient: _P.primaryGrad,
+                          borderRadius: BorderRadius.circular(6),
+                          boxShadow: _P.glow(JoynColors.primary, 0.25),
+                        ),
+                        child: Text('#${index + 1}',
+                            style: JoynTypography.caption.copyWith(
+                                fontSize: 11,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(item.itemName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: JoynTypography.bodyLarge.copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                                color: JoynColors.primary)),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _P.successSoft,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: JoynColors.success.withValues(alpha: 0.2)),
+                        ),
+                        child: Text('₹${item.total.toStringAsFixed(0)}',
+                            style: JoynTypography.bodyMedium.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: JoynColors.success)),
+                      ),
+                      const SizedBox(width: 32),
+                    ],
                   ),
-                  child: Text('#${index + 1}',
-                      style: JoynTypography.caption.copyWith(
-                          fontSize: 11,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(item.itemName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: JoynTypography.bodyLarge.copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                          color: JoynColors.primary)),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _P.successSoft,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: JoynColors.success.withValues(alpha: 0.2)),
+                  const SizedBox(height: 12),
+                  _itemDetailRow(
+                    'Item Subtotal',
+                    '${item.qty} ${item.unit.isNotEmpty ? '${item.unit} ' : ''}x ${item.unitPrice.toStringAsFixed(0)}',
+                    JoynColors.secondaryText,
+                    valueColor: JoynColors.primary,
                   ),
-                  child: Text('₹${item.total.toStringAsFixed(0)}',
-                      style: JoynTypography.bodyMedium.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: JoynColors.success)),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  _itemDetailRow(
+                    'Discount ($discountPercent%)',
+                    '₹ ${item.discountAmount.toStringAsFixed(0)}',
+                    _P.warningColor,
+                    valueColor: _P.warningColor,
+                  ),
+                  const SizedBox(height: 6),
+                  _itemDetailRow(
+                    'Tax',
+                    '${item.taxRate.toStringAsFixed(0)}%  •  ₹${item.taxAmount.toStringAsFixed(0)}',
+                    JoynColors.secondaryText,
+                    valueColor: JoynColors.primary,
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            _itemDetailRow(
-              'Item Subtotal',
-              '${item.qty} ${item.unit.isNotEmpty ? '${item.unit} ' : ''}x ${item.unitPrice.toStringAsFixed(0)}',
-              JoynColors.secondaryText,
-              valueColor: JoynColors.primary,
-            ),
-            const SizedBox(height: 6),
-            _itemDetailRow(
-              'Discount ($discountPercent%)',
-              '₹ ${item.discountAmount.toStringAsFixed(0)}',
-              _P.warningColor,
-              valueColor: _P.warningColor,
-            ),
-            const SizedBox(height: 6),
-            _itemDetailRow(
-              'Tax',
-              '${item.taxRate.toStringAsFixed(0)}%  •  ₹${item.taxAmount.toStringAsFixed(0)}',
-              JoynColors.secondaryText,
-              valueColor: JoynColors.primary,
+            PositionedDirectional(
+              top: 0,
+              end: 0,
+              child: IconButton(
+                tooltip: 'Remove item',
+                onPressed: () => _removeItem(item.id),
+                icon: const Icon(Icons.close_rounded, size: 18),
+                color: JoynColors.secondaryText,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
+              ),
             ),
           ],
         ),
