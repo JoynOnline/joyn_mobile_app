@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
@@ -82,27 +83,22 @@ class _QuotationsListScreenState extends State<QuotationsListScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Converting quotation to invoice...'), duration: Duration(seconds: 1)),
+    ToastService.show(
+      'Converting quotation to invoice...',
+      color: ToastService.info,
+      duration: const Duration(seconds: 1),
     );
 
     final res = await ApiService.convertQuotationToInvoice(q.id);
     if (!mounted) return;
     if (res['success'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res['message'] ?? 'Successfully converted to invoice!'),
-          backgroundColor: Colors.green.shade700,
-        ),
+      ToastService.show(
+        res['message'] ?? 'Successfully converted to invoice!',
+        success: true,
       );
       _loadQuotations();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res['message'] ?? 'Failed to convert quotation.'),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
+      ToastService.show(res['message'] ?? 'Failed to convert quotation.');
     }
   }
 
@@ -110,14 +106,10 @@ class _QuotationsListScreenState extends State<QuotationsListScreen> {
     final res = await ApiService.updateQuotationStatus(q.id, newStatus);
     if (!mounted) return;
     if (res['success'] == true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Status updated to $newStatus'), backgroundColor: Colors.teal),
-      );
+      ToastService.show('Status updated to $newStatus', success: true);
       _loadQuotations();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res['message'] ?? 'Failed to update status'), backgroundColor: Colors.red),
-      );
+      ToastService.show(res['message'] ?? 'Failed to update status');
     }
   }
 

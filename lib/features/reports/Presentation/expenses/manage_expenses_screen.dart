@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/services/report_export_service.dart';
@@ -63,17 +64,20 @@ class _ManageExpensesScreenState extends State<ManageExpensesScreen> {
       _expenses.removeAt(idx);
       _totalExpenses -= expense.amount;
     });
-    try {
-      await ApiService.deleteExpense(expense.id);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Expense deleted successfully'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (_) {}
+    final res = await ApiService.deleteExpense(expense.id);
+    if (!mounted) return;
+    final deleted = res['success'] == true;
+    if (!deleted) {
+      // Still on the server, so put it back in the list.
+      setState(() {
+        _expenses.insert(idx.clamp(0, _expenses.length), expense);
+        _totalExpenses += expense.amount;
+      });
+    }
+    ToastService.show(
+      deleted ? 'Expense deleted successfully' : 'Could not delete the expense.',
+      success: deleted,
+    );
   }
 
   void _openAddExpenseModal() {
@@ -241,11 +245,8 @@ class _ManageExpensesScreenState extends State<ManageExpensesScreen> {
                       onPressed: () async {
                         final amt = double.tryParse(amountController.text.trim()) ?? 0.0;
                         if (amt <= 0) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Please enter a valid expense amount.'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
+                          ToastService.show(
+                            'Please enter a valid expense amount.',
                           );
                           return;
                         }

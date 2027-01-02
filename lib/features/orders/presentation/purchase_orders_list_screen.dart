@@ -2,6 +2,7 @@
 
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -314,9 +315,7 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to share PO PDF: $e')),
-      );
+      ToastService.show('Failed to share PO PDF: $e');
     }
   }
 
@@ -358,15 +357,9 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen>
       }
       _loadOrders();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Purchase order deleted successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            margin: const EdgeInsets.all(16),
-            shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
+        ToastService.show(
+          'Purchase order deleted successfully!',
+          success: true,
         );
       }
     }

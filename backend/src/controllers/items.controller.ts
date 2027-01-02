@@ -1,6 +1,13 @@
 import { toDeterministicUuid } from '../utils/common.utils.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { getDbPool } from '../db/connection.js';
+import { photoListColumns, withoutPhotoData } from '../utils/file.utils.js';
+
+// Everything the item responses use, without the photo itself.
+const ITEM_COLUMNS = `id, business_id, name, sku, barcode, barcode_mode, unit, category, hsn_sac, location,
+  purchase_price, selling_price, sale_price_tax_mode, purchase_price_tax_mode, discount_on_sale_price,
+  discount_type, tax_rate_label, tax_rate_percent, stock, min_stock_alert, item_number, item_code, created_at,
+  ${photoListColumns()}`;
 
 export async function getItemsHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
@@ -9,8 +16,8 @@ export async function getItemsHandler(req: FastifyRequest, reply: FastifyReply) 
     const pool = getDbPool();
 
     const query = businessId
-      ? `SELECT * FROM items WHERE business_id = $1 ORDER BY created_at DESC`
-      : `SELECT * FROM items ORDER BY created_at DESC LIMIT 100`;
+      ? `SELECT ${ITEM_COLUMNS} FROM items WHERE business_id = $1 ORDER BY created_at DESC`
+      : `SELECT ${ITEM_COLUMNS} FROM items ORDER BY created_at DESC LIMIT 100`;
     const params = businessId ? [businessId] : [];
 
     const res = await pool.query(query, params);
@@ -29,6 +36,7 @@ export async function getItemsHandler(req: FastifyRequest, reply: FastifyReply) 
         hsnSac: i.hsn_sac || '',
         location: i.location || '',
         photoPath: i.photo_url || '',
+        photoVersion: i.photo_version || '',
         purchasePrice: parseFloat(i.purchase_price || 0),
         sellingPrice: parseFloat(i.selling_price || 0),
         salePriceTaxMode: i.sale_price_tax_mode || 'withoutTax',
@@ -57,8 +65,8 @@ export async function getItemByIdHandler(req: FastifyRequest, reply: FastifyRepl
     const pool = getDbPool();
 
     const query = businessId
-      ? `SELECT * FROM items WHERE id = $1 AND business_id = $2 LIMIT 1`
-      : `SELECT * FROM items WHERE id = $1 LIMIT 1`;
+      ? `SELECT ${ITEM_COLUMNS} FROM items WHERE id = $1 AND business_id = $2 LIMIT 1`
+      : `SELECT ${ITEM_COLUMNS} FROM items WHERE id = $1 LIMIT 1`;
     const params = businessId ? [id, businessId] : [id];
 
     const res = await pool.query(query, params);
@@ -81,6 +89,7 @@ export async function getItemByIdHandler(req: FastifyRequest, reply: FastifyRepl
         hsnSac: i.hsn_sac || '',
         location: i.location || '',
         photoPath: i.photo_url || '',
+        photoVersion: i.photo_version || '',
         purchasePrice: parseFloat(i.purchase_price || 0),
         sellingPrice: parseFloat(i.selling_price || 0),
         salePriceTaxMode: i.sale_price_tax_mode || 'withoutTax',
@@ -135,7 +144,7 @@ export async function createItemHandler(req: FastifyRequest, reply: FastifyReply
     const explicitId = body.id ? toDeterministicUuid(body.id) : null;
 
     // Check if item already exists by ID or by exact name for this business
-    let existingQuery = 'SELECT * FROM items WHERE business_id = $1 AND (LOWER(TRIM(name)) = LOWER(TRIM($2))';
+    let existingQuery = 'SELECT id FROM items WHERE business_id = $1 AND (LOWER(TRIM(name)) = LOWER(TRIM($2))';
     const checkParams: any[] = [activeBiz, name.trim()];
     if (explicitId) {
       existingQuery += ' OR id = $3';
@@ -147,6 +156,9 @@ export async function createItemHandler(req: FastifyRequest, reply: FastifyReply
     if (existingRes.rows.length > 0) {
       // UPDATE existing item and preserve existing item_number and item_code!
       const targetId = existingRes.rows[0].id;
+      // Editing this exact item: '' means the user cleared the field.
+      // Matched only by name: keep the stored value when none is given.
+      const isEdit = targetId === explicitId;
       const updateRes = await pool.query(
         `UPDATE items SET
           name = $1,
@@ -171,8 +183,8 @@ export async function createItemHandler(req: FastifyRequest, reply: FastifyReply
         RETURNING *`,
         [
           name,
-          sku || null,
-          barcode || null,
+          isEdit ? sku ?? null : sku || null,
+          isEdit ? barcode ?? null : barcode || null,
           unit || null,
           category || null,
           hsnSac || null,
@@ -318,7 +330,7 @@ export async function updateItemHandler(req: FastifyRequest, reply: FastifyReply
       return reply.status(404).send({ success: false, message: 'Item not found' });
     }
 
-    return reply.send({ success: true, message: 'Item updated successfully', item: res.rows[0] });
+    return reply.send({ success: true, message: 'Item updated successfully', item: withoutPhotoData(res.rows)[0] });
   } catch (error: any) {
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to update item.' });
   }

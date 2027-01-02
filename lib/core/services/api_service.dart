@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,7 +7,23 @@ class ApiService {
   static const String _keyAuthToken = 'auth_jwt_token';
 
   // Production Live Server Base URL
-  static String baseUrl = 'https://api.joynonline.in/api/v1';
+  static String baseUrl = 'https://uat.server.joynonline.in/api/v1';
+  // static String baseUrl = 'https://api.joynonline.in/api/v1';
+  // static String baseUrl = 'http://10.118.129.219:3002/api/v1';
+  // static const String baseUrl = 'http://192.168.1.13:3002/api/v1';
+
+  static Future<bool> bookDemo(Map<String, String> details) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/forms/demo'),
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        body: jsonEncode(details),
+      ).timeout(const Duration(seconds: 15));
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } on Exception {
+      return false;
+    }
+  }
 
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -38,7 +55,10 @@ class ApiService {
     await prefs.remove('active_business_id');
   }
 
-  static Future<Map<String, String>> _getHeaders([String? businessId, bool includeContentType = true]) async {
+  static Future<Map<String, String>> _getHeaders([
+    String? businessId,
+    bool includeContentType = true,
+  ]) async {
     final token = await getToken();
     String? bId = businessId;
     if (bId == null || bId.isEmpty) {
@@ -46,9 +66,23 @@ class ApiService {
     }
     return {
       if (includeContentType) 'Content-Type': 'application/json',
+      ...clientPlatformHeaders(),
       if (token != null) 'Authorization': 'Bearer $token',
       if (bId != null && bId.isNotEmpty) 'x-business-id': bId,
     };
+  }
+
+  /// `X-Client-Platform` so the backend can tell Android and iOS apps apart
+  /// from web. Empty on other platforms (nothing is fabricated).
+  static Map<String, String> clientPlatformHeaders() {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return {'X-Client-Platform': 'android'};
+      case TargetPlatform.iOS:
+        return {'X-Client-Platform': 'ios'};
+      default:
+        return {};
+    }
   }
 
   static Future<Map<String, String>> _getDeleteHeaders([String? businessId]) =>
@@ -60,25 +94,48 @@ class ApiService {
       final response = await http
           .post(
             Uri.parse('$baseUrl/auth/send-otp'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              ...clientPlatformHeaders(),
+            },
             body: jsonEncode({'phoneNumber': phoneNumber}),
           )
           .timeout(const Duration(seconds: 10));
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Network connection issue. Using local fallback.'};
+      return {
+        'success': false,
+        'message': 'Network connection issue. Using local fallback.',
+      };
     }
   }
 
   /// Phase 1: Verify OTP & Retrieve JWT Access Token
-  static Future<Map<String, dynamic>> verifyOtp(String phoneNumber, String otp) async {
+  static Future<Map<String, dynamic>> verifyOtp(
+    String phoneNumber,
+    String otp, {
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
+  }) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl/auth/verify-otp'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'phoneNumber': phoneNumber, 'otp': otp}),
+            headers: {
+              'Content-Type': 'application/json',
+              ...clientPlatformHeaders(),
+            },
+            body: jsonEncode(
+              buildVerifyOtpBody(
+                phoneNumber,
+                otp,
+                platform: platform,
+                attribution: attribution,
+                analytics: analytics,
+              ),
+            ),
           )
           .timeout(const Duration(seconds: 10));
 
@@ -88,28 +145,83 @@ class ApiService {
       }
       return data;
     } catch (e) {
-      return {'success': false, 'message': 'Verification failed. Using local fallback.'};
+      return {
+        'success': false,
+        'message': 'Verification failed. Using local fallback.',
+      };
     }
   }
 
   /// Phase 1: Google Authentication / Continue with Google
+  /// Request body for POST /auth/verify-otp. `platform` and `attribution` are
+  /// included only when present, so nothing is fabricated.
+  static Map<String, dynamic> buildVerifyOtpBody(
+    String phoneNumber,
+    String otp, {
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
+  }) => {
+    'phoneNumber': phoneNumber,
+    'otp': otp,
+    'platform': ?platform,
+    if (attribution != null && attribution.isNotEmpty)
+      'attribution': attribution,
+    if (analytics != null && analytics.isNotEmpty) 'analytics': analytics,
+  };
+
+  /// Request body for POST /auth/google. `idToken` is sent only when it is a
+  /// real, non-empty Google ID token; a missing token is never sent as null.
+  static Map<String, dynamic> buildGoogleAuthBody({
+    required String email,
+    String? displayName,
+    String? photoUrl,
+    String? idToken,
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
+  }) {
+    final token = idToken?.trim();
+    return {
+      'email': email.trim().toLowerCase(),
+      'displayName': displayName,
+      'photoUrl': photoUrl,
+      if (token != null && token.isNotEmpty) 'idToken': token,
+      'platform': ?platform,
+      if (attribution != null && attribution.isNotEmpty)
+        'attribution': attribution,
+      if (analytics != null && analytics.isNotEmpty) 'analytics': analytics,
+    };
+  }
+
   static Future<Map<String, dynamic>> googleAuth({
     required String email,
     String? displayName,
     String? photoUrl,
     String? idToken,
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
   }) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl/auth/google'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'email': email.trim().toLowerCase(),
-              'displayName': displayName,
-              'photoUrl': photoUrl,
-              'idToken': idToken,
-            }),
+            headers: {
+              'Content-Type': 'application/json',
+              ...clientPlatformHeaders(),
+            },
+            body: jsonEncode(
+              buildGoogleAuthBody(
+                email: email,
+                displayName: displayName,
+                photoUrl: photoUrl,
+                idToken: idToken,
+                platform: platform,
+                attribution: attribution,
+                analytics: analytics,
+              ),
+            ),
           )
           .timeout(const Duration(seconds: 15));
 
@@ -139,8 +251,10 @@ class ApiService {
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'appleUserId': appleUserId,
-              if (email != null && email.trim().isNotEmpty) 'email': email.trim().toLowerCase(),
-              if (displayName != null && displayName.trim().isNotEmpty) 'displayName': displayName.trim(),
+              if (email != null && email.trim().isNotEmpty)
+                'email': email.trim().toLowerCase(),
+              if (displayName != null && displayName.trim().isNotEmpty)
+                'displayName': displayName.trim(),
               'idToken': ?idToken,
               'mode': mode,
             }),
@@ -176,10 +290,7 @@ class ApiService {
     try {
       final headers = await _getDeleteHeaders();
       final response = await http
-          .delete(
-            Uri.parse('$baseUrl/auth/account'),
-            headers: headers,
-          )
+          .delete(Uri.parse('$baseUrl/auth/account'), headers: headers)
           .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
@@ -201,7 +312,9 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      final stateCode = gstin.trim().length >= 2 ? gstin.trim().substring(0, 2) : '';
+      final stateCode = gstin.trim().length >= 2
+          ? gstin.trim().substring(0, 2)
+          : '';
       const stateMap = {
         '01': 'Jammu and Kashmir',
         '02': 'Himachal Pradesh',
@@ -232,7 +345,9 @@ class ApiService {
   }
 
   /// Phase 1: Create Business Profile in Backend
-  static Future<Map<String, dynamic>> createBusiness(Map<String, dynamic> businessData) async {
+  static Future<Map<String, dynamic>> createBusiness(
+    Map<String, dynamic> businessData,
+  ) async {
     try {
       final headers = await _getHeaders();
       final response = await http
@@ -245,12 +360,18 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to connect to cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to connect to cloud backend.',
+      };
     }
   }
 
   /// Phase 1: Update Business Profile in Backend
-  static Future<Map<String, dynamic>> updateBusiness(String businessId, Map<String, dynamic> businessData) async {
+  static Future<Map<String, dynamic>> updateBusiness(
+    String businessId,
+    Map<String, dynamic> businessData,
+  ) async {
     try {
       final headers = await _getHeaders();
       final response = await http
@@ -272,10 +393,7 @@ class ApiService {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final response = await http
-          .delete(
-            Uri.parse('$baseUrl/business/$businessId'),
-            headers: headers,
-          )
+          .delete(Uri.parse('$baseUrl/business/$businessId'), headers: headers)
           .timeout(const Duration(seconds: 10));
 
       return jsonDecode(response.body);
@@ -289,10 +407,7 @@ class ApiService {
     try {
       final headers = await _getHeaders();
       final response = await http
-          .get(
-            Uri.parse('$baseUrl/business/my-businesses'),
-            headers: headers,
-          )
+          .get(Uri.parse('$baseUrl/business/my-businesses'), headers: headers)
           .timeout(const Duration(seconds: 10));
 
       return jsonDecode(response.body);
@@ -309,10 +424,7 @@ class ApiService {
           ? '$baseUrl/items?businessId=$businessId'
           : '$baseUrl/items';
       final response = await http
-          .get(
-            Uri.parse(url),
-            headers: headers,
-          )
+          .get(Uri.parse(url), headers: headers)
           .timeout(const Duration(seconds: 10));
 
       return jsonDecode(response.body);
@@ -322,7 +434,9 @@ class ApiService {
   }
 
   /// Phase 2: Create Inventory Item in Backend
-  static Future<Map<String, dynamic>> createItem(Map<String, dynamic> itemData) async {
+  static Future<Map<String, dynamic>> createItem(
+    Map<String, dynamic> itemData,
+  ) async {
     try {
       final headers = await _getHeaders();
       final response = await http
@@ -335,12 +449,18 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to save item to cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to save item to cloud backend.',
+      };
     }
   }
 
   /// Update Inventory Item in Backend
-  static Future<Map<String, dynamic>> updateItem(String itemId, Map<String, dynamic> itemData) async {
+  static Future<Map<String, dynamic>> updateItem(
+    String itemId,
+    Map<String, dynamic> itemData,
+  ) async {
     try {
       final headers = await _getHeaders();
       final response = await http
@@ -353,7 +473,10 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to update item in cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to update item in cloud backend.',
+      };
     }
   }
 
@@ -365,12 +488,17 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to delete item from cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to delete item from cloud backend.',
+      };
     }
   }
 
   /// Fetch Locations List from Backend
-  static Future<Map<String, dynamic>> fetchLocations([String? businessId]) async {
+  static Future<Map<String, dynamic>> fetchLocations([
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final url = (businessId != null && businessId.isNotEmpty)
@@ -387,7 +515,10 @@ class ApiService {
   }
 
   /// Create Location in Backend
-  static Future<Map<String, dynamic>> createLocation(String name, [String? businessId]) async {
+  static Future<Map<String, dynamic>> createLocation(
+    String name, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -399,12 +530,19 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'offline': true, 'message': 'Failed to save location to cloud backend.'};
+      return {
+        'success': false,
+        'offline': true,
+        'message': 'Failed to save location to cloud backend.',
+      };
     }
   }
 
   /// Delete Location from Backend (by id or name)
-  static Future<Map<String, dynamic>> deleteLocation(String nameOrId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> deleteLocation(
+    String nameOrId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final encoded = Uri.encodeComponent(nameOrId);
@@ -413,17 +551,26 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'offline': true, 'message': 'Failed to delete location from cloud backend.'};
+      return {
+        'success': false,
+        'offline': true,
+        'message': 'Failed to delete location from cloud backend.',
+      };
     }
   }
 
   /// Phase 2: Fetch Parties CRM List from Backend
-  static Future<Map<String, dynamic>> fetchParties([String? businessId, String? partyType]) async {
+  static Future<Map<String, dynamic>> fetchParties([
+    String? businessId,
+    String? partyType,
+  ]) async {
     try {
       final headers = await _getHeaders();
       final queryParams = <String>[];
-      if (businessId != null && businessId.isNotEmpty) queryParams.add('businessId=$businessId');
-      if (partyType != null && partyType.isNotEmpty) queryParams.add('partyType=$partyType');
+      if (businessId != null && businessId.isNotEmpty)
+        queryParams.add('businessId=$businessId');
+      if (partyType != null && partyType.isNotEmpty)
+        queryParams.add('partyType=$partyType');
 
       final url = queryParams.isNotEmpty
           ? '$baseUrl/parties?${queryParams.join('&')}'
@@ -440,7 +587,9 @@ class ApiService {
   }
 
   /// Phase 2: Create Party (Customer / Supplier) in Backend
-  static Future<Map<String, dynamic>> createParty(Map<String, dynamic> partyData) async {
+  static Future<Map<String, dynamic>> createParty(
+    Map<String, dynamic> partyData,
+  ) async {
     try {
       final headers = await _getHeaders();
       final response = await http
@@ -453,7 +602,10 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to save party to cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to save party to cloud backend.',
+      };
     }
   }
 
@@ -465,12 +617,17 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to delete party from cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to delete party from cloud backend.',
+      };
     }
   }
 
   /// Phase 3: Fetch Sales Invoices / Orders from Backend
-  static Future<Map<String, dynamic>> fetchSaleOrders([String? businessId]) async {
+  static Future<Map<String, dynamic>> fetchSaleOrders([
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final url = (businessId != null && businessId.isNotEmpty)
@@ -488,7 +645,10 @@ class ApiService {
   }
 
   /// Phase 3: Create Sales Invoice in Backend (ACID Stock deduction & ledger update)
-  static Future<Map<String, dynamic>> createSaleOrder(Map<String, dynamic> saleData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> createSaleOrder(
+    Map<String, dynamic> saleData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -501,12 +661,19 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to sync sales invoice to cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to sync sales invoice to cloud backend.',
+      };
     }
   }
 
   /// Update Sale Order in Backend
-  static Future<Map<String, dynamic>> updateSaleOrder(String id, Map<String, dynamic> saleData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> updateSaleOrder(
+    String id,
+    Map<String, dynamic> saleData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -523,12 +690,17 @@ class ApiService {
       }
       return body;
     } catch (e) {
-      return {'success': false, 'message': 'Failed to update sales invoice on cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to update sales invoice on cloud backend.',
+      };
     }
   }
 
   /// Phase 3: Fetch Purchase Orders from Backend
-  static Future<Map<String, dynamic>> fetchPurchaseOrders([String? businessId]) async {
+  static Future<Map<String, dynamic>> fetchPurchaseOrders([
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final url = (businessId != null && businessId.isNotEmpty)
@@ -546,7 +718,10 @@ class ApiService {
   }
 
   /// Phase 3: Create Purchase Order in Backend (ACID Stock addition & ledger update)
-  static Future<Map<String, dynamic>> createPurchaseOrder(Map<String, dynamic> purchaseData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> createPurchaseOrder(
+    Map<String, dynamic> purchaseData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -559,12 +734,19 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to sync purchase order to cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to sync purchase order to cloud backend.',
+      };
     }
   }
 
   /// Update Purchase Order in Backend
-  static Future<Map<String, dynamic>> updatePurchaseOrder(String id, Map<String, dynamic> purchaseData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> updatePurchaseOrder(
+    String id,
+    Map<String, dynamic> purchaseData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -581,17 +763,25 @@ class ApiService {
       }
       return body;
     } catch (e) {
-      return {'success': false, 'message': 'Failed to update purchase order on cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to update purchase order on cloud backend.',
+      };
     }
   }
 
   /// Phase 3: Fetch Payments Ledger from Backend
-  static Future<Map<String, dynamic>> fetchPayments([String? businessId, String? partyId]) async {
+  static Future<Map<String, dynamic>> fetchPayments([
+    String? businessId,
+    String? partyId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final queryParams = <String>[];
-      if (businessId != null && businessId.isNotEmpty) queryParams.add('businessId=$businessId');
-      if (partyId != null && partyId.isNotEmpty) queryParams.add('partyId=$partyId');
+      if (businessId != null && businessId.isNotEmpty)
+        queryParams.add('businessId=$businessId');
+      if (partyId != null && partyId.isNotEmpty)
+        queryParams.add('partyId=$partyId');
 
       final url = queryParams.isNotEmpty
           ? '$baseUrl/payments?${queryParams.join('&')}'
@@ -608,7 +798,10 @@ class ApiService {
   }
 
   /// Phase 3: Create Payment (In / Out) in Backend (ACID balance update)
-  static Future<Map<String, dynamic>> createPayment(Map<String, dynamic> paymentData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> createPayment(
+    Map<String, dynamic> paymentData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -621,11 +814,17 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to sync payment to cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to sync payment to cloud backend.',
+      };
     }
   }
 
-  static Future<Map<String, dynamic>> deleteSaleOrder(String orderId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> deleteSaleOrder(
+    String orderId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final response = await http
@@ -633,23 +832,38 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to delete sale order from cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to delete sale order from cloud backend.',
+      };
     }
   }
 
-  static Future<Map<String, dynamic>> deletePurchaseOrder(String orderId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> deletePurchaseOrder(
+    String orderId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final response = await http
-          .delete(Uri.parse('$baseUrl/purchases/orders/$orderId'), headers: headers)
+          .delete(
+            Uri.parse('$baseUrl/purchases/orders/$orderId'),
+            headers: headers,
+          )
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to delete purchase order from cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to delete purchase order from cloud backend.',
+      };
     }
   }
 
-  static Future<Map<String, dynamic>> deletePayment(String paymentId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> deletePayment(
+    String paymentId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final response = await http
@@ -657,17 +871,25 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to delete payment from cloud backend.'};
+      return {
+        'success': false,
+        'message': 'Failed to delete payment from cloud backend.',
+      };
     }
   }
 
   /// Phase 4: Rapid Barcode / SKU Item Lookup
-  static Future<Map<String, dynamic>> searchBarcode(String code, [String? businessId]) async {
+  static Future<Map<String, dynamic>> searchBarcode(
+    String code, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
           .get(
-            Uri.parse('$baseUrl/barcode/search?code=${Uri.encodeComponent(code)}'),
+            Uri.parse(
+              '$baseUrl/barcode/search?code=${Uri.encodeComponent(code)}',
+            ),
             headers: headers,
           )
           .timeout(const Duration(seconds: 8));
@@ -683,14 +905,13 @@ class ApiService {
   }
 
   /// Phase 4: Generate Unique Standard EAN-13 Barcode
-  static Future<Map<String, dynamic>> generateUniqueBarcode([String? businessId]) async {
+  static Future<Map<String, dynamic>> generateUniqueBarcode([
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .post(
-            Uri.parse('$baseUrl/barcode/generate'),
-            headers: headers,
-          )
+          .post(Uri.parse('$baseUrl/barcode/generate'), headers: headers)
           .timeout(const Duration(seconds: 8));
 
       return jsonDecode(response.body);
@@ -700,7 +921,10 @@ class ApiService {
   }
 
   /// Phase 4: Get WhatsApp Share Link with Public Invoice View URL
-  static Future<Map<String, dynamic>> getWhatsAppShareLink(String orderId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> getWhatsAppShareLink(
+    String orderId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -712,7 +936,10 @@ class ApiService {
 
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': 'Failed to generate WhatsApp share link.'};
+      return {
+        'success': false,
+        'message': 'Failed to generate WhatsApp share link.',
+      };
     }
   }
 
@@ -730,10 +957,7 @@ class ApiService {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .get(
-            Uri.parse('$baseUrl/roles'),
-            headers: headers,
-          )
+          .get(Uri.parse('$baseUrl/roles'), headers: headers)
           .timeout(const Duration(seconds: 10));
 
       return jsonDecode(response.body);
@@ -743,7 +967,10 @@ class ApiService {
   }
 
   /// Phase 5: Create Custom Role
-  static Future<Map<String, dynamic>> createRole(Map<String, dynamic> roleData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> createRole(
+    Map<String, dynamic> roleData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -761,7 +988,11 @@ class ApiService {
   }
 
   /// Phase 5: Update Role
-  static Future<Map<String, dynamic>> updateRole(String roleId, Map<String, dynamic> roleData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> updateRole(
+    String roleId,
+    Map<String, dynamic> roleData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -779,14 +1010,14 @@ class ApiService {
   }
 
   /// Phase 5: Delete Role
-  static Future<Map<String, dynamic>> deleteRole(String roleId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> deleteRole(
+    String roleId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final response = await http
-          .delete(
-            Uri.parse('$baseUrl/roles/$roleId'),
-            headers: headers,
-          )
+          .delete(Uri.parse('$baseUrl/roles/$roleId'), headers: headers)
           .timeout(const Duration(seconds: 10));
 
       return jsonDecode(response.body);
@@ -796,14 +1027,13 @@ class ApiService {
   }
 
   /// Phase 5: Fetch Team Members
-  static Future<Map<String, dynamic>> fetchTeamMembers([String? businessId]) async {
+  static Future<Map<String, dynamic>> fetchTeamMembers([
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .get(
-            Uri.parse('$baseUrl/team-members'),
-            headers: headers,
-          )
+          .get(Uri.parse('$baseUrl/team-members'), headers: headers)
           .timeout(const Duration(seconds: 10));
 
       return jsonDecode(response.body);
@@ -813,7 +1043,10 @@ class ApiService {
   }
 
   /// Phase 5: Create Team Member
-  static Future<Map<String, dynamic>> createTeamMember(Map<String, dynamic> memberData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> createTeamMember(
+    Map<String, dynamic> memberData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -831,7 +1064,11 @@ class ApiService {
   }
 
   /// Phase 5: Update Team Member
-  static Future<Map<String, dynamic>> updateTeamMember(String memberId, Map<String, dynamic> memberData, [String? businessId]) async {
+  static Future<Map<String, dynamic>> updateTeamMember(
+    String memberId,
+    Map<String, dynamic> memberData, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -849,7 +1086,11 @@ class ApiService {
   }
 
   /// Phase 5: Toggle Member Status (Active / Inactive)
-  static Future<Map<String, dynamic>> toggleTeamMemberStatus(String memberId, bool isActive, [String? businessId]) async {
+  static Future<Map<String, dynamic>> toggleTeamMemberStatus(
+    String memberId,
+    bool isActive, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -867,7 +1108,10 @@ class ApiService {
   }
 
   /// Phase 5: Delete Team Member
-  static Future<Map<String, dynamic>> deleteTeamMember(String memberId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> deleteTeamMember(
+    String memberId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final response = await http
@@ -893,7 +1137,9 @@ class ApiService {
       final headers = await _getHeaders(businessId);
       final response = await http
           .get(
-            Uri.parse('$baseUrl/team-members/$memberId/activity-logs?period=$period'),
+            Uri.parse(
+              '$baseUrl/team-members/$memberId/activity-logs?period=$period',
+            ),
             headers: headers,
           )
           .timeout(const Duration(seconds: 10));
@@ -912,7 +1158,9 @@ class ApiService {
       final headers = await _getHeaders();
       final response = await http
           .post(
-            Uri.parse('$baseUrl/team-members/invitations/$teamMemberId/respond'),
+            Uri.parse(
+              '$baseUrl/team-members/invitations/$teamMemberId/respond',
+            ),
             headers: headers,
             body: jsonEncode({'action': action}),
           )
@@ -923,7 +1171,10 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> fetchMemberSessions(String memberId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> fetchMemberSessions(
+    String memberId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -972,11 +1223,19 @@ class ApiService {
       if (endDate != null) params.add('endDate=$endDate');
       final query = params.isNotEmpty ? '?${params.join('&')}' : '';
       final response = await http
-          .get(Uri.parse('$baseUrl/reports/profit-loss$query'), headers: headers)
+          .get(
+            Uri.parse('$baseUrl/reports/profit-loss$query'),
+            headers: headers,
+          )
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'grossProfit': 0.0, 'netProfit': 0.0, 'rows': []};
+      return {
+        'success': false,
+        'grossProfit': 0.0,
+        'netProfit': 0.0,
+        'rows': [],
+      };
     }
   }
 
@@ -989,7 +1248,10 @@ class ApiService {
       final headers = await _getHeaders(businessId);
       final query = asOfDate != null ? '?asOfDate=$asOfDate' : '';
       final response = await http
-          .get(Uri.parse('$baseUrl/reports/balance-sheet$query'), headers: headers)
+          .get(
+            Uri.parse('$baseUrl/reports/balance-sheet$query'),
+            headers: headers,
+          )
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
@@ -998,7 +1260,7 @@ class ApiService {
         'totalAssets': 0.0,
         'totalLiabilities': 0.0,
         'liabilityCards': [],
-        'assetCards': []
+        'assetCards': [],
       };
     }
   }
@@ -1020,7 +1282,12 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'inflow': {}, 'outflow': {}, 'netCashFlow': 0.0};
+      return {
+        'success': false,
+        'inflow': {},
+        'outflow': {},
+        'netCashFlow': 0.0,
+      };
     }
   }
 
@@ -1037,11 +1304,19 @@ class ApiService {
       if (endDate != null) params.add('endDate=$endDate');
       final query = params.isNotEmpty ? '?${params.join('&')}' : '';
       final response = await http
-          .get(Uri.parse('$baseUrl/reports/bill-wise-profit$query'), headers: headers)
+          .get(
+            Uri.parse('$baseUrl/reports/bill-wise-profit$query'),
+            headers: headers,
+          )
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'bills': [], 'totalProfit': 0.0, 'averageMargin': 0.0};
+      return {
+        'success': false,
+        'bills': [],
+        'totalProfit': 0.0,
+        'averageMargin': 0.0,
+      };
     }
   }
 
@@ -1059,7 +1334,10 @@ class ApiService {
       if (endDate != null) params.add('endDate=$endDate');
       final query = params.isNotEmpty ? '?${params.join('&')}' : '';
       final response = await http
-          .get(Uri.parse('$baseUrl/reports/party-statement/$partyId$query'), headers: headers)
+          .get(
+            Uri.parse('$baseUrl/reports/party-statement/$partyId$query'),
+            headers: headers,
+          )
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
@@ -1097,7 +1375,10 @@ class ApiService {
       if (endDate != null) params.add('endDate=$endDate');
       final query = params.isNotEmpty ? '?${params.join('&')}' : '';
       final response = await http
-          .get(Uri.parse('$baseUrl/reports/gst/summary$query'), headers: headers)
+          .get(
+            Uri.parse('$baseUrl/reports/gst/summary$query'),
+            headers: headers,
+          )
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
@@ -1123,8 +1404,12 @@ class ApiService {
       if (category != null) queryParams['category'] = category;
       if (paymentMode != null) queryParams['paymentMode'] = paymentMode;
 
-      final uri = Uri.parse('$baseUrl/reports/analytics/overview').replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 15));
+      final uri = Uri.parse(
+        '$baseUrl/reports/analytics/overview',
+      ).replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString()};
@@ -1149,8 +1434,12 @@ class ApiService {
       if (search != null) queryParams['search'] = search;
       if (type != null) queryParams['type'] = type;
 
-      final uri = Uri.parse('$baseUrl/reports/analytics/items').replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 15));
+      final uri = Uri.parse(
+        '$baseUrl/reports/analytics/items',
+      ).replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'items': []};
@@ -1173,8 +1462,12 @@ class ApiService {
       if (type != null) queryParams['type'] = type;
       if (search != null) queryParams['search'] = search;
 
-      final uri = Uri.parse('$baseUrl/reports/analytics/parties').replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 15));
+      final uri = Uri.parse(
+        '$baseUrl/reports/analytics/parties',
+      ).replace(queryParameters: queryParams.isNotEmpty ? queryParams : null);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'parties': []};
@@ -1188,7 +1481,9 @@ class ApiService {
     try {
       final headers = await _getHeaders(businessId);
       final uri = Uri.parse('$baseUrl/reports/analytics/inventory');
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 15));
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString()};
@@ -1347,7 +1642,9 @@ class ApiService {
   }
 
   /// Phase 8: Fetch Detailed Business Profile with Branding & Banking
-  static Future<Map<String, dynamic>> getBusinessProfile({String? businessId}) async {
+  static Future<Map<String, dynamic>> getBusinessProfile({
+    String? businessId,
+  }) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -1379,45 +1676,84 @@ class ApiService {
     }
   }
 
-  /// Phase 8: Upload Business Logo (Base64 / Data URI / URL)
-  static Future<Map<String, dynamic>> uploadBusinessLogo({
-    required String logoData,
-    String? businessId,
+  // Files. Used through FileUploadService, which compresses and retries.
+  // Each result has the HTTP 'statusCode', or none if the server was not reached.
+
+  static Future<Map<String, dynamic>> _fileCall(
+    Future<http.Response> Function() call, {
+    int bodyLength = 0,
   }) async {
     try {
-      final headers = await _getHeaders(businessId);
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/business/upload-logo'),
-            headers: headers,
-            body: jsonEncode({'logo': logoData}),
-          )
-          .timeout(const Duration(seconds: 30));
-      return jsonDecode(response.body);
+      // Large files need longer on a slow connection (about 50 KB a second).
+      final response = await call().timeout(
+        Duration(seconds: 90 + bodyLength ~/ 50000),
+      );
+      final status = {'statusCode': response.statusCode};
+      try {
+        return {...jsonDecode(response.body) as Map<String, dynamic>, ...status};
+      } catch (_) {
+        // A proxy in front of the server answers in HTML.
+        return {'success': false, ...status};
+      }
     } catch (e) {
       return {'success': false, 'message': e.toString()};
     }
   }
 
-  /// Phase 8: Upload Business Digital Signature
-  static Future<Map<String, dynamic>> uploadBusinessSignature({
-    required String signatureData,
-    String? businessId,
-  }) async {
-    try {
-      final headers = await _getHeaders(businessId);
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/business/upload-signature'),
+  /// [owner] and [kind] as in FileOwner. The logo and signature keep the
+  /// endpoints that released app versions use.
+  static Future<Map<String, dynamic>> uploadFile(
+    String owner,
+    String id,
+    String kind,
+    String body,
+    String businessId,
+  ) => _fileCall(() async {
+    final headers = await _getHeaders(businessId);
+    return owner == 'business'
+        ? http.post(
+            Uri.parse('$baseUrl/business/upload-$kind'),
             headers: headers,
-            body: jsonEncode({'signature': signatureData}),
+            body: body,
           )
-          .timeout(const Duration(seconds: 30));
-      return jsonDecode(response.body);
-    } catch (e) {
-      return {'success': false, 'message': e.toString()};
-    }
-  }
+        : http.put(
+            Uri.parse('$baseUrl/files/$owner/$id/$kind'),
+            headers: headers,
+            body: body,
+          );
+  }, bodyLength: body.length);
+
+  static Future<Map<String, dynamic>> deleteFile(
+    String owner,
+    String id,
+    String kind,
+    String businessId,
+  ) => _fileCall(
+    () async => http.delete(
+      Uri.parse('$baseUrl/files/$owner/$id/$kind'),
+      headers: await _getDeleteHeaders(businessId),
+    ),
+  );
+
+  static Future<Map<String, dynamic>> fetchFiles(String owner, String id) =>
+      _fileCall(
+        () async => http.get(
+          Uri.parse('$baseUrl/files/$owner/$id'),
+          headers: await _getHeaders(),
+        ),
+      );
+
+  static Future<Map<String, dynamic>> downloadFile(
+    String owner,
+    String id,
+    String kind,
+  ) => _fileCall(
+    () async => http.get(
+      Uri.parse('$baseUrl/files/$owner/$id/$kind'),
+      headers: await _getHeaders(),
+    ),
+    bodyLength: 20 * 1024 * 1024, // Up to this much comes back.
+  );
 
   // ==========================================
   // PHASE 9: NOTIFICATIONS & PAYMENT REMINDERS
@@ -1455,11 +1791,20 @@ class ApiService {
         'limit': limit.toString(),
         if (type != null && type.isNotEmpty) 'type': type,
       };
-      final uri = Uri.parse('$baseUrl/notifications').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 15));
+      final uri = Uri.parse(
+        '$baseUrl/notifications',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': e.toString(), 'notifications': [], 'unreadCount': 0};
+      return {
+        'success': false,
+        'message': e.toString(),
+        'notifications': [],
+        'unreadCount': 0,
+      };
     }
   }
 
@@ -1489,10 +1834,7 @@ class ApiService {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .put(
-            Uri.parse('$baseUrl/notifications/read-all'),
-            headers: headers,
-          )
+          .put(Uri.parse('$baseUrl/notifications/read-all'), headers: headers)
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
@@ -1572,14 +1914,16 @@ class ApiService {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .get(
-            Uri.parse('$baseUrl/reminders/overdue'),
-            headers: headers,
-          )
+          .get(Uri.parse('$baseUrl/reminders/overdue'), headers: headers)
           .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': e.toString(), 'debtors': [], 'totalOverdueAmount': 0};
+      return {
+        'success': false,
+        'message': e.toString(),
+        'debtors': [],
+        'totalOverdueAmount': 0,
+      };
     }
   }
 
@@ -1635,10 +1979,7 @@ class ApiService {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .post(
-            Uri.parse('$baseUrl/reminders/auto-dispatch'),
-            headers: headers,
-          )
+          .post(Uri.parse('$baseUrl/reminders/auto-dispatch'), headers: headers)
           .timeout(const Duration(seconds: 25));
       return jsonDecode(response.body);
     } catch (e) {
@@ -1658,12 +1999,13 @@ class ApiService {
   }) async {
     try {
       final headers = await _getHeaders(businessId);
-      final queryParams = {
-        'startDate': ?startDate,
-        'endDate': ?endDate,
-      };
-      final uri = Uri.parse('$baseUrl/reports/gst/gstr-1').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final queryParams = {'startDate': ?startDate, 'endDate': ?endDate};
+      final uri = Uri.parse(
+        '$baseUrl/reports/gst/gstr-1',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString()};
@@ -1678,12 +2020,13 @@ class ApiService {
   }) async {
     try {
       final headers = await _getHeaders(businessId);
-      final queryParams = {
-        'startDate': ?startDate,
-        'endDate': ?endDate,
-      };
-      final uri = Uri.parse('$baseUrl/reports/gst/gstr-2').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final queryParams = {'startDate': ?startDate, 'endDate': ?endDate};
+      final uri = Uri.parse(
+        '$baseUrl/reports/gst/gstr-2',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString()};
@@ -1698,12 +2041,13 @@ class ApiService {
   }) async {
     try {
       final headers = await _getHeaders(businessId);
-      final queryParams = {
-        'startDate': ?startDate,
-        'endDate': ?endDate,
-      };
-      final uri = Uri.parse('$baseUrl/reports/gst/gstr-3b').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final queryParams = {'startDate': ?startDate, 'endDate': ?endDate};
+      final uri = Uri.parse(
+        '$baseUrl/reports/gst/gstr-3b',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString()};
@@ -1718,12 +2062,13 @@ class ApiService {
   }) async {
     try {
       final headers = await _getHeaders(businessId);
-      final queryParams = {
-        'startDate': ?startDate,
-        'endDate': ?endDate,
-      };
-      final uri = Uri.parse('$baseUrl/reports/gst/gstr-9').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final queryParams = {'startDate': ?startDate, 'endDate': ?endDate};
+      final uri = Uri.parse(
+        '$baseUrl/reports/gst/gstr-9',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString()};
@@ -1738,12 +2083,13 @@ class ApiService {
   }) async {
     try {
       final headers = await _getHeaders(businessId);
-      final queryParams = {
-        'startDate': ?startDate,
-        'endDate': ?endDate,
-      };
-      final uri = Uri.parse('$baseUrl/reports/gst/hsn-summary').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final queryParams = {'startDate': ?startDate, 'endDate': ?endDate};
+      final uri = Uri.parse(
+        '$baseUrl/reports/gst/hsn-summary',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'hsnSummary': []};
@@ -1766,11 +2112,82 @@ class ApiService {
       if (partyId != null) queryParams['partyId'] = partyId;
       if (txnType != null) queryParams['txnType'] = txnType;
 
-      final uri = Uri.parse('$baseUrl/reports/all-transactions').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final uri = Uri.parse(
+        '$baseUrl/reports/all-transactions',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'transactions': []};
+    }
+  }
+
+  /// Unified Transaction History (sales, purchases, payment in/out).
+  /// [types] is a comma-separated list of API kinds, or null for all.
+  /// [partyType] is 'supplier' | 'customer' | null (all).
+  /// [paymentMode] is a comma-separated list, e.g. 'Cash,UPI'.
+  static Future<Map<String, dynamic>> fetchTransactionHistory({
+    String? businessId,
+    String? types,
+    String? startDate,
+    String? endDate,
+    String? partyId,
+    String? partyType,
+    String? paymentStatus,
+    String? paymentMode,
+    double? minAmount,
+    double? maxAmount,
+    String? search,
+    int page = 1,
+    int limit = 20,
+  }) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final query = <String, String>{
+        'page': '$page',
+        'limit': '$limit',
+        if (types != null && types.isNotEmpty) 'type': types,
+        if (startDate != null) 'startDate': startDate,
+        if (endDate != null) 'endDate': endDate,
+        if (partyId != null && partyId.isNotEmpty) 'partyId': partyId,
+        if (partyType != null && partyType.isNotEmpty) 'partyType': partyType,
+        if (paymentStatus != null && paymentStatus.isNotEmpty)
+          'paymentStatus': paymentStatus,
+        if (paymentMode != null && paymentMode.isNotEmpty)
+          'paymentMode': paymentMode,
+        if (minAmount != null) 'minAmount': '$minAmount',
+        if (maxAmount != null) 'maxAmount': '$maxAmount',
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      };
+      final uri = Uri.parse(
+        '$baseUrl/transactions/history',
+      ).replace(queryParameters: query);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'success': false, 'message': e.toString(), 'transactions': []};
+    }
+  }
+
+  /// Full detail for one transaction. [type] is the API kind
+  /// (sale | purchase | payment_in | payment_out).
+  static Future<Map<String, dynamic>> fetchTransactionDetail({
+    required String type,
+    required String id,
+    String? businessId,
+  }) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .get(Uri.parse('$baseUrl/transactions/$type/$id'), headers: headers)
+          .timeout(const Duration(seconds: 20));
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
     }
   }
 
@@ -1784,14 +2201,18 @@ class ApiService {
     try {
       final headers = await _getHeaders(businessId);
       final queryParams = <String, String>{};
-      if (startDate != null && startDate.isNotEmpty) queryParams['startDate'] = startDate;
-      if (endDate != null && endDate.isNotEmpty) queryParams['endDate'] = endDate;
+      if (startDate != null && startDate.isNotEmpty)
+        queryParams['startDate'] = startDate;
+      if (endDate != null && endDate.isNotEmpty)
+        queryParams['endDate'] = endDate;
       if (extraParams != null) queryParams.addAll(extraParams);
 
-      final uri = Uri.parse('$baseUrl/reports/$path').replace(
-        queryParameters: queryParams.isEmpty ? null : queryParams,
-      );
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final uri = Uri.parse(
+        '$baseUrl/reports/$path',
+      ).replace(queryParameters: queryParams.isEmpty ? null : queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString()};
@@ -1802,57 +2223,80 @@ class ApiService {
     String? startDate,
     String? endDate,
     String? businessId,
-  }) =>
-      _fetchReportEndpoint('stock-summary', startDate: startDate, endDate: endDate, businessId: businessId);
+  }) => _fetchReportEndpoint(
+    'stock-summary',
+    startDate: startDate,
+    endDate: endDate,
+    businessId: businessId,
+  );
 
   static Future<Map<String, dynamic>> getStockMovementsReport({
     String? startDate,
     String? endDate,
     String? businessId,
-  }) =>
-      _fetchReportEndpoint('stock-movements', startDate: startDate, endDate: endDate, businessId: businessId);
+  }) => _fetchReportEndpoint(
+    'stock-movements',
+    startDate: startDate,
+    endDate: endDate,
+    businessId: businessId,
+  );
 
   static Future<Map<String, dynamic>> getGstTransactionsReport({
     String? startDate,
     String? endDate,
     String? businessId,
-  }) =>
-      _fetchReportEndpoint('gst/transactions', startDate: startDate, endDate: endDate, businessId: businessId);
+  }) => _fetchReportEndpoint(
+    'gst/transactions',
+    startDate: startDate,
+    endDate: endDate,
+    businessId: businessId,
+  );
 
   static Future<Map<String, dynamic>> getTdsTcsReport({
     String? startDate,
     String? endDate,
     String? businessId,
-  }) =>
-      _fetchReportEndpoint('taxes/tds-tcs', startDate: startDate, endDate: endDate, businessId: businessId);
+  }) => _fetchReportEndpoint(
+    'taxes/tds-tcs',
+    startDate: startDate,
+    endDate: endDate,
+    businessId: businessId,
+  );
 
   static Future<Map<String, dynamic>> getBankStatementReport({
     String? startDate,
     String? endDate,
     String? mode,
     String? businessId,
-  }) =>
-      _fetchReportEndpoint(
-        'bank-statement',
-        startDate: startDate,
-        endDate: endDate,
-        extraParams: mode != null && mode.isNotEmpty ? {'mode': mode} : null,
-        businessId: businessId,
-      );
+  }) => _fetchReportEndpoint(
+    'bank-statement',
+    startDate: startDate,
+    endDate: endDate,
+    extraParams: mode != null && mode.isNotEmpty ? {'mode': mode} : null,
+    businessId: businessId,
+  );
 
   static Future<Map<String, dynamic>> getDiscountReport({
     String? startDate,
     String? endDate,
     String? businessId,
-  }) =>
-      _fetchReportEndpoint('discounts', startDate: startDate, endDate: endDate, businessId: businessId);
+  }) => _fetchReportEndpoint(
+    'discounts',
+    startDate: startDate,
+    endDate: endDate,
+    businessId: businessId,
+  );
 
   static Future<Map<String, dynamic>> getOrdersSummaryReport({
     String? startDate,
     String? endDate,
     String? businessId,
-  }) =>
-      _fetchReportEndpoint('orders-summary', startDate: startDate, endDate: endDate, businessId: businessId);
+  }) => _fetchReportEndpoint(
+    'orders-summary',
+    startDate: startDate,
+    endDate: endDate,
+    businessId: businessId,
+  );
 
   /// Phase 10: List Expenses
   static Future<Map<String, dynamic>> getExpenses({
@@ -1870,11 +2314,20 @@ class ApiService {
         'endDate': ?endDate,
         'limit': limit.toString(),
       };
-      final uri = Uri.parse('$baseUrl/expenses').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final uri = Uri.parse(
+        '$baseUrl/expenses',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': e.toString(), 'expenses': [], 'totalAmount': 0};
+      return {
+        'success': false,
+        'message': e.toString(),
+        'expenses': [],
+        'totalAmount': 0,
+      };
     }
   }
 
@@ -1918,10 +2371,7 @@ class ApiService {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final response = await http
-          .delete(
-            Uri.parse('$baseUrl/expenses/$expenseId'),
-            headers: headers,
-          )
+          .delete(Uri.parse('$baseUrl/expenses/$expenseId'), headers: headers)
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
@@ -1936,14 +2386,16 @@ class ApiService {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .get(
-            Uri.parse('$baseUrl/expenses/summary'),
-            headers: headers,
-          )
+          .get(Uri.parse('$baseUrl/expenses/summary'), headers: headers)
           .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'message': e.toString(), 'categories': [], 'grandTotal': 0};
+      return {
+        'success': false,
+        'message': e.toString(),
+        'categories': [],
+        'grandTotal': 0,
+      };
     }
   }
 
@@ -1963,8 +2415,12 @@ class ApiService {
         if (status != null && status.isNotEmpty) 'status': status,
         'limit': limit.toString(),
       };
-      final uri = Uri.parse('$baseUrl/quotations').replace(queryParameters: queryParams);
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final uri = Uri.parse(
+        '$baseUrl/quotations',
+      ).replace(queryParameters: queryParams);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'quotations': []};
@@ -2055,8 +2511,12 @@ class ApiService {
   }) async {
     try {
       final headers = await _getHeaders(businessId);
-      final uri = Uri.parse('$baseUrl/credit-notes').replace(queryParameters: {'limit': limit.toString()});
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final uri = Uri.parse(
+        '$baseUrl/credit-notes',
+      ).replace(queryParameters: {'limit': limit.toString()});
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'creditNotes': []};
@@ -2090,8 +2550,12 @@ class ApiService {
   }) async {
     try {
       final headers = await _getHeaders(businessId);
-      final uri = Uri.parse('$baseUrl/debit-notes').replace(queryParameters: {'limit': limit.toString()});
-      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final uri = Uri.parse(
+        '$baseUrl/debit-notes',
+      ).replace(queryParameters: {'limit': limit.toString()});
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'debitNotes': []};
@@ -2135,7 +2599,9 @@ class ApiService {
   }
 
   /// Phase 12: Get Cloud Telemetry (Businesses, Catalog, Invoices, Backups)
-  static Future<Map<String, dynamic>> getSystemTelemetry({String? businessId}) async {
+  static Future<Map<String, dynamic>> getSystemTelemetry({
+    String? businessId,
+  }) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -2148,7 +2614,9 @@ class ApiService {
   }
 
   /// Phase 12: Get Automated Backup Settings (Schedule & Retention)
-  static Future<Map<String, dynamic>> getBackupSettings({String? businessId}) async {
+  static Future<Map<String, dynamic>> getBackupSettings({
+    String? businessId,
+  }) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -2158,7 +2626,11 @@ class ApiService {
     } catch (e) {
       return {
         'success': false,
-        'settings': {'autoBackupEnabled': true, 'frequency': 'DAILY', 'retentionDays': 30}
+        'settings': {
+          'autoBackupEnabled': true,
+          'frequency': 'DAILY',
+          'retentionDays': 30,
+        },
       };
     }
   }
@@ -2190,7 +2662,9 @@ class ApiService {
   }
 
   /// Phase 12: Trigger Automated Backup Cron Immediately
-  static Future<Map<String, dynamic>> triggerCronBackup({String? businessId}) async {
+  static Future<Map<String, dynamic>> triggerCronBackup({
+    String? businessId,
+  }) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -2207,11 +2681,17 @@ class ApiService {
   }
 
   /// Phase 12: Download Raw Backup Snapshot
-  static Future<String?> downloadBackup(String backupId, {String? businessId}) async {
+  static Future<String?> downloadBackup(
+    String backupId, {
+    String? businessId,
+  }) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
-          .get(Uri.parse('$baseUrl/backup/$backupId/download'), headers: headers)
+          .get(
+            Uri.parse('$baseUrl/backup/$backupId/download'),
+            headers: headers,
+          )
           .timeout(const Duration(seconds: 25));
       if (response.statusCode == 200) {
         return response.body;

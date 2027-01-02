@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
@@ -142,12 +143,11 @@ class _DebitNotesListScreenState extends State<DebitNotesListScreen> {
                         ),
                         onPressed: () async {
                           if (supplierCtrl.text.trim().isEmpty || itemNameCtrl.text.trim().isEmpty || computedTotal <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Please fill required fields and valid total.')),
+                            ToastService.show(
+                              'Please fill required fields and valid total.',
                             );
                             return;
                           }
-                          final scaffoldMessenger = ScaffoldMessenger.of(context);
                           Navigator.pop(ctx);
                           final res = await ApiService.createDebitNote({
                             'supplierName': supplierCtrl.text.trim(),
@@ -167,19 +167,14 @@ class _DebitNotesListScreenState extends State<DebitNotesListScreen> {
                           });
                           if (!mounted) return;
                           if (res['success'] == true) {
-                            scaffoldMessenger.showSnackBar(
-                              SnackBar(
-                                content: Text(res['message'] ?? 'Debit Note recorded!'),
-                                backgroundColor: Colors.green.shade700,
-                              ),
+                            ToastService.show(
+                              res['message'] ?? 'Debit Note recorded!',
+                              success: true,
                             );
                             _loadDebitNotes();
                           } else {
-                            scaffoldMessenger.showSnackBar(
-                              SnackBar(
-                                content: Text(res['message'] ?? 'Failed to record debit note.'),
-                                backgroundColor: Colors.red.shade700,
-                              ),
+                            ToastService.show(
+                              res['message'] ?? 'Failed to record debit note.',
                             );
                           }
                         },

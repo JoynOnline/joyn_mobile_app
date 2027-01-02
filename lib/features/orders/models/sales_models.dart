@@ -2,6 +2,8 @@
 
 import 'dart:convert';
 
+import '../../../core/utils/payment_date.dart';
+
 enum PriceTaxMode { withTax, withoutTax }
 enum DiscountType { percentage, value }
 
@@ -688,7 +690,8 @@ class PaymentModel {
       'id': id,
       if (businessId != null && businessId.isNotEmpty) 'businessId': businessId,
       'receiptNo': receiptNo,
-      'date': date,
+      // API format YYYY-MM-DD. An unconvertible value is sent as-is so the backend rejects it with 400.
+      'date': paymentDateToApi(date) ?? date,
       'partyId': partyId,
       'partyName': partyName,
       'partyPhone': partyPhone,
@@ -697,6 +700,9 @@ class PaymentModel {
       'isPaymentOut': isPaymentOut,
     };
   }
+
+  /// True when [date] is a real DD/MM/YYYY calendar date that can be sent to the API.
+  bool get hasValidDate => paymentDateToApi(date) != null;
 
   factory PaymentModel.fromApi(Map<String, dynamic> map) {
     return PaymentModel(

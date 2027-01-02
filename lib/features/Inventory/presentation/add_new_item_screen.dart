@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +12,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../core/constants/tax_rates.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/file_upload_service.dart';
+import '../../../core/services/photo_picker.dart';
+import '../../../core/widgets/upload_message.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/utils/uuid_helper.dart';
@@ -1193,6 +1197,9 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
   int _currentCodePage = 0;
 
   String? _photoPath;
+
+  /// Why the last picked photo was not used. Shown below the photo box.
+  String? _photoError;
   static const double _standardPhotoSize = 180;
   bool _isSaving = false;
 
@@ -1211,6 +1218,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     _barcodeController.text = widget.initialCode;
 
     _loadCategoriesAndLocations();
+
   }
 
   Future<void> _loadCategoriesAndLocations() async {
@@ -1227,8 +1235,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       if (_isEditMode) {
         await _prefillFromExistingItem();
       }
-
-      if (mounted) setState(() {});
+      if (!mounted) return;
 
       // Background cloud sync for locations so Web-added locations appear
       _salesRepository.syncLocationsFromCloud().then((cloudLocs) {
@@ -1262,7 +1269,6 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       });
       if (_isEditMode) {
         await _prefillFromExistingItem();
-        if (mounted) setState(() {});
       }
     }
   }
@@ -1273,7 +1279,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
 
     _itemNameController.text = item.name;
     _skuController.text = item.sku;
-    _qtyController.text = item.qty.toString();
+    _qtyController.text = item.stock.toString();
     _hsnSacController.text = item.hsnSac;
     _buyingPriceController.text = item.purchasePrice.toString();
     _sellingPriceController.text = item.sellingPrice.toString();
@@ -1407,26 +1413,10 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     HapticFeedback.lightImpact();
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              color: Colors.white,
-              size: 18,
-            ),
-            const SizedBox(width: 10),
-            Text('$label copied'),
-          ],
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        elevation: 6,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
+    ToastService.show(
+      '$label copied',
+      color: ToastService.info,
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -1526,34 +1516,15 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
           _selectedLocation = existing ?? savedName;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(existing == null
-                ? 'Location "$savedName" added'
-                : 'Location "$existing" already exists'),
-            backgroundColor: JoynColors.primary,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 1),
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
+        ToastService.show(
+          existing == null ? 'Location "$savedName" added' : 'Location "$existing" already exists',
+          success: existing == null,
+          duration: const Duration(seconds: 1),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not add location: $e'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Could not add location: $e');
     } finally {
       controller.dispose();
       focusNode.dispose();
@@ -1710,32 +1681,15 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
           _selectedCategory = result;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Category "$result" added'),
-            backgroundColor: JoynColors.primary,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 1),
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
+        ToastService.show(
+          'Category "$result" added',
+          success: true,
+          duration: const Duration(seconds: 1),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not add category: $e'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Could not add category: $e');
     } finally {
       controller.dispose();
       focusNode.dispose();
@@ -2329,45 +2283,42 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _cropPhoto(String path) async {
+    if (!mounted) return;
+    setState(() => _photoError = null);
+    try {
+      await FileUploadService.checkImage(path);
+      if (!mounted) return;
+      final croppedPath = await showDialog<String>(
+        context: context,
+        useRootNavigator: false,
+        builder: (context) => ImageCropDialog(
+          imagePath: path,
+          title: 'Crop & Adjust Item Photo',
+        ),
+      );
+      if (croppedPath == null) return;
+      final stored = await FileUploadService.storePhoto(croppedPath);
+      if (mounted) setState(() => _photoPath = stored);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _photoError = FileUploadService.reasonFor(e));
+    }
+  }
+
   Future<void> _pickAndCropPhoto(ImageSource source) async {
     try {
-      final picker = ImagePicker();
-      final image = await picker.pickImage(
+      final image = await PhotoPicker.pickImage(
+        context,
         source: source,
         imageQuality: 90,
         maxWidth: 1600,
         maxHeight: 1600,
       );
-      if (image == null || !mounted) return;
-
-      final String? croppedPath = await showDialog<String>(
-        context: context,
-        useRootNavigator: false,
-        builder: (context) => ImageCropDialog(
-          imagePath: image.path,
-          title: 'Crop & Adjust Item Photo',
-        ),
-      );
-      if (croppedPath != null && mounted) {
-        setState(() => _photoPath = croppedPath);
-      }
-    } catch (_) {
+      if (image != null) await _cropPhoto(image.path);
+    } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            source == ImageSource.camera
-                ? 'Unable to open camera.'
-                : 'Unable to open gallery.',
-          ),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      setState(() => _photoError = FileUploadService.reasonFor(e));
     }
   }
 
@@ -2462,18 +2413,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
                     onTap: () async {
                       Navigator.pop(sheetContext);
                       final path = _photoPath;
-                      if (path == null || !mounted) return;
-                      final croppedPath = await showDialog<String>(
-                        context: context,
-                        useRootNavigator: false,
-                        builder: (context) => ImageCropDialog(
-                          imagePath: path,
-                          title: 'Crop & Adjust Item Photo',
-                        ),
-                      );
-                      if (croppedPath != null && mounted) {
-                        setState(() => _photoPath = croppedPath);
-                      }
+                      if (path != null) await _cropPhoto(path);
                     },
                   ),
                   _buildSheetTile(
@@ -2563,17 +2503,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
 
   Future<void> _saveToDatabase() async {
     if (_itemNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Item Name is required'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Item Name is required');
       return;
     }
 
@@ -2682,17 +2612,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       if (!mounted) return;
       setState(() => _isSaving = false);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save item: $e'),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.all(16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      );
+      ToastService.show('Failed to save item: $e');
     }
   }
 
@@ -3202,7 +3122,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       children: [
         Expanded(
           child: _buildCompactTextField(
-            label: 'Qty',
+            label: 'Stock',
             hintText: '0',
             controller: _qtyController,
             keyboardType: TextInputType.number,
@@ -5208,6 +5128,11 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
               ),
             ),
           ),
+        ),
+        PhotoUploadMessage(
+          owner: FileOwner.item,
+          id: widget.existingItem?.id,
+          error: _photoError,
         ),
         const SizedBox(height: 10),
         Text(

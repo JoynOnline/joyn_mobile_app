@@ -1,6 +1,16 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { getDbPool } from '../db/connection.js';
+import { photoListColumns } from '../utils/file.utils.js';
 import { sendFast2SmsWhatsAppTeamInvite } from '../services/sms.service.js';
+
+// Older app versions send a path on their own phone, or '' for a photo they cannot
+// see. Neither may replace a stored photo; a preset avatar may. ($5 = photoPath)
+const KEEP_STORED_PHOTO = `CASE
+  WHEN $5::text IS NULL THEN photo_url
+  WHEN LEFT(photo_url, 5) = 'data:' AND $5::text NOT LIKE 'avatar://%' THEN photo_url
+  ELSE $5::text END`;
+
+const photoPathOf = (m: any): string => (m.photo_url?.startsWith('data:') ? '' : m.photo_url || '');
 
 let _teamPresenceSchemaReady = false;
 
@@ -49,7 +59,7 @@ export async function getTeamMembersHandler(req: FastifyRequest, reply: FastifyR
     }
 
     const query = `
-      SELECT tm.*, COALESCE(r.name, 'Staff') as role_name,
+      SELECT tm.*, ${photoListColumns('tm')}, COALESCE(r.name, 'Staff') as role_name,
              COALESCE(r.access_sales, 1) as access_sales,
              COALESCE(r.access_purchase, 1) as access_purchase,
              COALESCE(r.access_inventory, 1) as access_inventory,
@@ -76,7 +86,8 @@ export async function getTeamMembersHandler(req: FastifyRequest, reply: FastifyR
         isActive: m.is_active === 1 || m.is_active === true,
         inviteStatus: m.invite_status || 'pending',
         isOnline: m.is_online === 1 || m.is_online === true,
-        photoPath: m.photo_url || '',
+        photoPath: photoPathOf(m),
+        photoVersion: m.photo_version || '',
         lastLoginTime: m.last_login_at || null,
         lastLogoutTime: m.last_logout_at || null,
         createdAt: m.created_at,
@@ -203,7 +214,7 @@ export async function createTeamMemberHandler(req: FastifyRequest, reply: Fastif
              is_active = 1,
              invite_status = CASE WHEN invite_status = 'rejected' THEN 'pending' ELSE COALESCE(invite_status, 'pending') END,
              email = $4,
-             photo_url = COALESCE($5, photo_url)
+             photo_url = ${KEEP_STORED_PHOTO}
          WHERE id = $6
          RETURNING *`,
         [name.trim(), resolvedRoleId, linkedUserId, email.trim(), photoPath, existing.rows[0].id]
@@ -283,7 +294,7 @@ export async function createTeamMemberHandler(req: FastifyRequest, reply: Fastif
         isActive: m.is_active === 1 || m.is_active === true,
         inviteStatus: m.invite_status || 'pending',
         isOnline: m.is_online === 1 || m.is_online === true,
-        photoPath: m.photo_url,
+        photoPath: photoPathOf(m),
         lastLoginTime: m.last_login_at || null,
         lastLogoutTime: m.last_logout_at || null,
         createdAt: m.created_at
@@ -335,7 +346,7 @@ export async function updateTeamMemberHandler(req: FastifyRequest, reply: Fastif
            phone = COALESCE($2, phone),
            email = COALESCE($3, email),
            role_id = COALESCE($4, role_id),
-           photo_url = COALESCE($5, photo_url),
+           photo_url = ${KEEP_STORED_PHOTO},
            is_active = COALESCE($6, is_active)
        WHERE id = $7
        RETURNING *`,
@@ -370,7 +381,7 @@ export async function updateTeamMemberHandler(req: FastifyRequest, reply: Fastif
         isActive: m.is_active === 1 || m.is_active === true,
         inviteStatus: m.invite_status || 'pending',
         isOnline: m.is_online === 1 || m.is_online === true,
-        photoPath: m.photo_url,
+        photoPath: photoPathOf(m),
         lastLoginTime: m.last_login_at || null,
         lastLogoutTime: m.last_logout_at || null,
         createdAt: m.created_at
@@ -442,7 +453,7 @@ export async function toggleMemberStatusHandler(req: FastifyRequest, reply: Fast
         email: m.email,
         roleId: m.role_id,
         isActive: targetActive,
-        photoPath: m.photo_url,
+        photoPath: photoPathOf(m),
         createdAt: m.created_at
       }
     });

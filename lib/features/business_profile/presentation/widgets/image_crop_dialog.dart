@@ -344,6 +344,9 @@ class _ImageCropDialogState extends State<ImageCropDialog> {
 
         final ByteData? byteData =
         await outputImage.toByteData(format: ui.ImageByteFormat.png);
+        fullImage.dispose();
+        picture.dispose();
+        outputImage.dispose();
 
         if (byteData != null) {
           final tempDir = await getTemporaryDirectory();

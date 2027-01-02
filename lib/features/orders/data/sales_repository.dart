@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/file_upload_service.dart';
 import '../../../core/services/sync_service.dart';
-import '../../../core/services/analytics_service.dart';
+import '../../../core/services/toast_service.dart';
 import 'package:joyn/features/orders/models/sales_models.dart';
 
 /// A location could not be saved; [message] says why.
@@ -257,6 +260,54 @@ class SalesRepository {
     'businessId': bizId,
   };
 
+  // ============ PHOTOS ============
+  /// The photo path stored for a record, or ''.
+  Future<String> _storedPhoto(Database db, String table, String id) async {
+    final rows = await db.query(
+      table,
+      columns: ['photoPath'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.isEmpty ? '' : rows.first['photoPath'] as String? ?? '';
+  }
+
+  /// Compresses a newly picked photo. If that fails, the record is still saved,
+  /// with the photo it had.
+  Future<String> _preparePhoto(String path, String previous) async {
+    if (path.isEmpty) {
+      // The forms also show no photo when the file is missing on this phone.
+      // That is not the user removing it, so the server must keep its copy.
+      final missing = previous.isNotEmpty && !File(previous).existsSync();
+      return missing ? previous : '';
+    }
+    try {
+      return await FileUploadService.storePhoto(path);
+    } catch (e) {
+      // Not one the user just picked: its file is simply gone from this phone.
+      if (path != previous) ToastService.show('Photo not saved: $e');
+      return previous;
+    }
+  }
+
+  void _uploadPhotoIfChanged(
+    String owner,
+    String id,
+    String path,
+    String previous,
+  ) {
+    if (path == previous) return;
+    unawaited(
+      FileUploadService.upload(
+        owner: owner,
+        id: id,
+        kind: 'photo',
+        path: path.isEmpty ? null : path,
+      ),
+    );
+  }
+
   // ============ PARTIES ============
   Future<List<PartyModel>> getParties() async {
     final db = await _readyDb();
@@ -311,6 +362,7 @@ class SalesRepository {
   /// Upsert party strictly from remote sync — NEVER triggers ApiService.createParty
   Future<void> upsertPartyFromRemote(PartyModel party) async {
     final db = await _readyDb();
+    // Remote lists do not carry the photo, so keep the one on this phone.
     final cleanName = party.name.trim().toLowerCase();
     final existing = await db.query(
       'parties',
@@ -327,6 +379,9 @@ class SalesRepository {
         id: existingId,
         partyNumber: party.partyNumber ?? existingNum,
         partyCode: party.partyCode ?? existingCode,
+        photoPath: party.photoPath.isNotEmpty
+            ? party.photoPath
+            : existing.first['photoPath'] as String? ?? '',
       );
       await db.update(
         'parties',
@@ -341,6 +396,32 @@ class SalesRepository {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
+  }
+
+  /// Matches party photos to a server party list, downloading missing ones.
+  /// True if any changed already.
+  Future<bool> syncPartyPhotos(List<dynamic> remoteParties) async {
+    var changed = false;
+    final db = await _readyDb();
+    final photos = await FileUploadService.photoSync(FileOwner.party);
+    Future<void> save(String id, String path) => db.update(
+      'parties',
+      {'photoPath': path},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    for (final raw in remoteParties) {
+      final id = raw['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final current = await _storedPhoto(db, 'parties', id);
+      final path = photos.resolve(id, raw['photoVersion']?.toString(), current);
+      if (path != current) {
+        await save(id, path);
+        changed = true;
+      }
+    }
+    photos.downloadMissing(save);
+    return changed;
   }
 
   Future<void> insertParty(PartyModel party) async {
@@ -377,8 +458,14 @@ class SalesRepository {
       partyCode = 'PRT-$partyNum';
     }
 
+    final previousPhoto = existing.isEmpty
+        ? ''
+        : existing.first['photoPath'] as String? ?? '';
     final partyToSave = party.copyWith(
       id: targetId,
+      photoPath: party.photoPath.isEmpty
+          ? previousPhoto
+          : await _preparePhoto(party.photoPath, previousPhoto),
       partyNumber: partyNum,
       partyCode: partyCode,
     );
@@ -398,12 +485,7 @@ class SalesRepository {
       );
     }
 
-    if (existing.isEmpty) {
-      await AnalyticsService.logPartyAdded(
-        platform: AnalyticsService.platform,
-        partyType: partyToSave.partyType.toLowerCase(),
-      );
-    }
+    // party_added is recorded by the backend (parties and sync paths), not here.
 
     final apiPayload = {
       'id': partyToSave.id,
@@ -438,10 +520,20 @@ class SalesRepository {
         (sync) => sync.queueMutation(collection: 'parties', data: apiPayload),
       );
     }
+    _uploadPhotoIfChanged(
+      FileOwner.party,
+      partyToSave.id,
+      partyToSave.photoPath,
+      previousPhoto,
+    );
   }
 
   Future<void> updateParty(PartyModel party) async {
     final db = await _readyDb();
+    final previousPhoto = await _storedPhoto(db, 'parties', party.id);
+    party = party.copyWith(
+      photoPath: await _preparePhoto(party.photoPath, previousPhoto),
+    );
     await db.update(
       'parties',
       party.toDb(),
@@ -484,10 +576,17 @@ class SalesRepository {
         (sync) => sync.queueMutation(collection: 'parties', data: apiPayload),
       );
     }
+    _uploadPhotoIfChanged(
+      FileOwner.party,
+      party.id,
+      party.photoPath,
+      previousPhoto,
+    );
   }
 
   Future<void> deleteParty(String id) async {
     await _addPendingDelete('pending_deleted_parties', id);
+    await FileUploadService.discard(FileOwner.party, id);
     final db = await _readyDb();
     await db.delete('parties', where: 'id = ?', whereArgs: [id]);
     try {
@@ -544,12 +643,27 @@ class SalesRepository {
         final pendingDeleted = await _getPendingDeletes(
           'pending_deleted_items',
         );
+        final photos = await FileUploadService.photoSync(FileOwner.item);
+        final photoPaths = {
+          for (final row in await db.query(
+            'items',
+            columns: ['id', 'photoPath'],
+          ))
+            row['id'] as String: row['photoPath'] as String? ?? '',
+        };
         final cloudItems = (res['items'] as List)
-            .map(
-              (raw) => InventoryItemModel.fromDb(
+            .map((raw) {
+              final it = InventoryItemModel.fromDb(
                 Map<String, dynamic>.from(raw as Map),
-              ),
-            )
+              );
+              return it.copyWith(
+                photoPath: photos.resolve(
+                  it.id,
+                  raw['photoVersion']?.toString(),
+                  photoPaths[it.id] ?? '',
+                ),
+              );
+            })
             .where((it) => !pendingDeleted.contains(it.id))
             .toList();
         for (final it in cloudItems) {
@@ -559,6 +673,14 @@ class SalesRepository {
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
+        photos.downloadMissing(
+          (id, path) => db.update(
+            'items',
+            {'photoPath': path},
+            where: 'id = ?',
+            whereArgs: [id],
+          ),
+        );
         return getItems();
       }
     } catch (e) {
@@ -611,6 +733,12 @@ class SalesRepository {
     final targetId = existingByName.isNotEmpty
         ? (existingByName.first['id'] as String)
         : item.id;
+    final previousPhoto = existingByName.isEmpty
+        ? ''
+        : existingByName.first['photoPath'] as String? ?? '';
+    final photoPath = item.photoPath.isEmpty
+        ? previousPhoto
+        : await _preparePhoto(item.photoPath, previousPhoto);
 
     int itemNum =
         item.itemNumber ??
@@ -643,7 +771,7 @@ class SalesRepository {
       hsnSac: item.hsnSac,
       location: item.location,
       barcodeMode: item.barcodeMode,
-      photoPath: item.photoPath,
+      photoPath: photoPath,
       purchasePrice: item.purchasePrice,
       sellingPrice: item.sellingPrice,
       salePriceTaxMode: item.salePriceTaxMode,
@@ -730,9 +858,13 @@ class SalesRepository {
       await sync.queueMutation(collection: 'items', data: apiPayload);
     }
 
-    if (existingByName.isEmpty) {
-      await AnalyticsService.logItemAdded(platform: AnalyticsService.platform);
-    }
+    // item_added is recorded by the backend (items and sync paths), not here.
+    _uploadPhotoIfChanged(
+      FileOwner.item,
+      itemToSave.id,
+      photoPath,
+      previousPhoto,
+    );
 
     return itemToSave;
   }
@@ -740,6 +872,10 @@ class SalesRepository {
   Future<void> updateItem(InventoryItemModel item) async {
     final db = await _readyDb();
     final bizId = await _activeBusinessId();
+    final previousPhoto = await _storedPhoto(db, 'items', item.id);
+    item = item.copyWith(
+      photoPath: await _preparePhoto(item.photoPath, previousPhoto),
+    );
     await db.update(
       'items',
       _withBiz(item.toDb(), bizId),
@@ -759,10 +895,17 @@ class SalesRepository {
       final sync = await SyncService.getInstance();
       await sync.queueMutation(collection: 'items', data: apiPayload);
     }
+    _uploadPhotoIfChanged(
+      FileOwner.item,
+      item.id,
+      item.photoPath,
+      previousPhoto,
+    );
   }
 
   Future<void> deleteItem(String id) async {
     await _addPendingDelete('pending_deleted_items', id);
+    await FileUploadService.discard(FileOwner.item, id);
     final db = await _readyDb();
     await db.delete('items', where: 'id = ?', whereArgs: [id]);
     try {
@@ -894,19 +1037,7 @@ class SalesRepository {
     );
     await _updateInventoryForSale(order.items);
 
-    final hasGst = order.items.any(
-      (item) =>
-          (double.tryParse(
-                '${item['taxRate'] ?? item['taxRatePercent'] ?? 0}',
-              ) ??
-              0) >
-          0,
-    );
-    await AnalyticsService.logInvoiceCreated(
-      platform: AnalyticsService.platform,
-      value: order.totalAmount,
-      hasGst: hasGst,
-    );
+    // invoice_created is recorded by the backend (sales/sync paths), not here.
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = order.toApiJson();
@@ -945,6 +1076,8 @@ class SalesRepository {
     String? businessId,
   ]) async {
     try {
+      final sync = await SyncService.getInstance();
+      final pendingEditsAtFetch = sync.pendingSaleEditIds;
       final res = await ApiService.fetchSaleOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
@@ -957,6 +1090,10 @@ class SalesRepository {
             .toList();
         final bizId = await _activeBusinessId(businessId);
         for (final o in cloudOrders) {
+          if (pendingEditsAtFetch.contains(o.id) ||
+              sync.pendingSaleEditIds.contains(o.id)) {
+            continue;
+          }
           await db.insert(
             'sales_orders',
             _withBiz(o.toDb(), bizId),
@@ -971,7 +1108,7 @@ class SalesRepository {
     return getSaleOrders();
   }
 
-  Future<void> updateSaleOrder(SaleOrderModel order) async {
+  Future<bool> updateSaleOrder(SaleOrderModel order) async {
     final db = await _readyDb();
 
     final oldMaps = await db.query(
@@ -994,27 +1131,14 @@ class SalesRepository {
 
     await _updateInventoryForSale(order.items);
 
-    // Cloud Sync to Backend API
-    final apiPayload = order.toApiJson();
-    try {
-      var res = await ApiService.updateSaleOrder(order.id, apiPayload);
-      if (res['notFound'] == true) {
-        res = await ApiService.createSaleOrder(apiPayload);
-      }
-      if (res['success'] == true) {
-        debugPrint(
-          '✅ Sales invoice #${order.invoiceNo} updated on cloud backend.',
-        );
-      } else {
-        debugPrint('⚠️ Failed to sync updated sale order: ${res['message']}');
-      }
-    } catch (e) {
-      debugPrint('⚠️ Error syncing updated sale order: $e');
-    }
+    final sync = await SyncService.getInstance();
+    return sync.syncOrderEdit(OrderKind.sale, order.toApiJson(bizId));
   }
 
   Future<void> deleteSaleOrder(String id) async {
     await _addPendingDelete('pending_deleted_sales', id);
+    await (await SyncService.getInstance()).discardOrderEdit(OrderKind.sale, id);
+    await FileUploadService.discard(FileOwner.sale, id);
     final db = await _readyDb();
     final oldMaps = await db.query(
       'sales_orders',
@@ -1139,18 +1263,15 @@ class SalesRepository {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
 
-    final normalizedMode = payment.paymentType.toLowerCase();
-    final mode = <String>{'cash', 'upi', 'bank'}.contains(normalizedMode)
-        ? normalizedMode
-        : 'other';
-    await AnalyticsService.logPaymentRecorded(
-      platform: AnalyticsService.platform,
-      direction: payment.isPaymentOut ? 'out' : 'in',
-      mode: mode,
-    );
+    // payment_recorded is recorded by the backend (payments/sync paths), not here.
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = payment.toApiJson();
+    if (!payment.hasValidDate) {
+      // Saved locally; never queued for sync, because the backend would reject the date forever.
+      debugPrint('Payment #${payment.receiptNo} not sent to cloud: invalid date "${payment.date}".');
+      return;
+    }
     try {
       ApiService.createPayment(apiPayload)
           .then((res) async {
@@ -1412,10 +1533,7 @@ class SalesRepository {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
     await _updateInventoryForPurchase(order.items);
-    await AnalyticsService.logPurchaseCreated(
-      platform: AnalyticsService.platform,
-      value: order.totalAmount,
-    );
+    // purchase_created is recorded by the backend (purchases and sync paths), not here.
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = order.toApiJson();
@@ -1454,6 +1572,8 @@ class SalesRepository {
     String? businessId,
   ]) async {
     try {
+      final sync = await SyncService.getInstance();
+      final pendingAtFetch = sync.pendingPurchaseEditIds;
       final res = await ApiService.fetchPurchaseOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
@@ -1477,13 +1597,19 @@ class SalesRepository {
               o.date,
             ],
           );
+          // The cloud order may match a local row by order number instead of ID.
+          final localId = existing.isEmpty ? o.id : existing.first['id'] as String;
+          final pending = sync.pendingPurchaseEditIds;
+          if (pendingAtFetch.contains(o.id) || pendingAtFetch.contains(localId) ||
+              pending.contains(o.id) || pending.contains(localId)) {
+            continue;
+          }
           if (existing.isNotEmpty) {
-            final oldId = existing.first['id'] as String;
             await db.update(
               'purchase_orders',
               _withBiz(o.toDb(), bizId),
               where: 'id = ?',
-              whereArgs: [oldId],
+              whereArgs: [localId],
             );
           } else {
             await db.insert(
@@ -1501,7 +1627,7 @@ class SalesRepository {
     return getPurchaseOrders();
   }
 
-  Future<void> updatePurchaseOrder(PurchaseOrderModel order) async {
+  Future<bool> updatePurchaseOrder(PurchaseOrderModel order) async {
     final db = await _readyDb();
 
     final oldMaps = await db.query(
@@ -1524,29 +1650,14 @@ class SalesRepository {
 
     await _updateInventoryForPurchase(order.items);
 
-    // Cloud Sync to Backend API
-    final apiPayload = order.toApiJson();
-    try {
-      var res = await ApiService.updatePurchaseOrder(order.id, apiPayload);
-      if (res['notFound'] == true) {
-        res = await ApiService.createPurchaseOrder(apiPayload);
-      }
-      if (res['success'] == true) {
-        debugPrint(
-          '✅ Purchase order #${order.orderNo} updated on cloud backend.',
-        );
-      } else {
-        debugPrint(
-          '⚠️ Failed to sync updated purchase order: ${res['message']}',
-        );
-      }
-    } catch (e) {
-      debugPrint('⚠️ Error syncing updated purchase order: $e');
-    }
+    final sync = await SyncService.getInstance();
+    return sync.syncOrderEdit(OrderKind.purchase, order.toApiJson(bizId));
   }
 
   Future<void> deletePurchaseOrder(String id) async {
     await _addPendingDelete('pending_deleted_purchases', id);
+    await (await SyncService.getInstance()).discardOrderEdit(OrderKind.purchase, id);
+    await FileUploadService.discard(FileOwner.purchase, id);
     final db = await _readyDb();
     final oldMaps = await db.query(
       'purchase_orders',

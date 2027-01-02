@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -238,7 +239,6 @@ class _PaymentRemindersScreenState extends State<PaymentRemindersScreen>
                           ? null
                           : () async {
                               final navigator = Navigator.of(ctx);
-                              final messenger = ScaffoldMessenger.of(context);
                               setModalState(() => isSending = true);
                               final res = await ApiService.sendPaymentReminder(
                                 partyId: debtor.id,
@@ -256,11 +256,10 @@ class _PaymentRemindersScreenState extends State<PaymentRemindersScreen>
                                 // Share directly to WhatsApp / System Share Sheet
                                 await Share.share(text, subject: 'Payment Due Reminder');
 
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text('Payment reminder dispatched for ${debtor.name}'),
-                                    backgroundColor: const Color(0xFF10B981),
-                                    action: upi.isNotEmpty
+                                ToastService.show(
+                                  'Payment reminder dispatched for ${debtor.name}',
+                                  success: true,
+                                  action: upi.isNotEmpty
                                         ? SnackBarAction(
                                             label: 'Copy UPI',
                                             textColor: Colors.white,
@@ -269,20 +268,14 @@ class _PaymentRemindersScreenState extends State<PaymentRemindersScreen>
                                             },
                                           )
                                         : null,
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
                                 );
 
                                 if (mounted) {
                                   _loadData();
                                 }
                               } else {
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(res['message'] ?? 'Failed to prepare reminder.'),
-                                    backgroundColor: const Color(0xFFEF4444),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
+                                ToastService.show(
+                                  res['message'] ?? 'Failed to prepare reminder.',
                                 );
                               }
                             },
@@ -333,22 +326,13 @@ class _PaymentRemindersScreenState extends State<PaymentRemindersScreen>
     if (res['success'] == true) {
       final count = res['dispatchedCount'] ?? 0;
       final amt = res['totalRemindedAmount'] ?? 0.0;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Successfully queued $count reminders for ₹${amt.toStringAsFixed(2)}'),
-          backgroundColor: const Color(0xFF10B981),
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        'Successfully queued $count reminders for ₹${amt.toStringAsFixed(2)}',
+        success: true,
       );
       _loadData();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(res['message'] ?? 'Batch dispatch failed'),
-          backgroundColor: const Color(0xFFEF4444),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      ToastService.show(res['message'] ?? 'Batch dispatch failed');
     }
   }
 

@@ -195,6 +195,35 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
 
 CREATE INDEX IF NOT EXISTS idx_purchase_tenant ON purchase_orders(business_id, date DESC);
 
+-- One photo and one document per sale / purchase
+CREATE TABLE IF NOT EXISTS sale_attachments (
+    sale_order_id UUID NOT NULL REFERENCES sales_orders(id) ON DELETE CASCADE,
+    kind VARCHAR(20) NOT NULL CHECK (kind IN ('photo', 'document')),
+    business_id UUID NOT NULL REFERENCES business_profile(id) ON DELETE CASCADE,
+    file_name VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(100) NOT NULL,
+    file_size INTEGER NOT NULL,
+    original_size INTEGER,
+    encoding VARCHAR(10) NOT NULL DEFAULT '',
+    file_data BYTEA NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (sale_order_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS purchase_attachments (
+    purchase_order_id UUID NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+    kind VARCHAR(20) NOT NULL CHECK (kind IN ('photo', 'document')),
+    business_id UUID NOT NULL REFERENCES business_profile(id) ON DELETE CASCADE,
+    file_name VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(100) NOT NULL,
+    file_size INTEGER NOT NULL,
+    original_size INTEGER,
+    encoding VARCHAR(10) NOT NULL DEFAULT '',
+    file_data BYTEA NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (purchase_order_id, kind)
+);
+
 -- 11. PAYMENTS TABLE
 CREATE TABLE IF NOT EXISTS payments (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

@@ -1,9 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:joyn/features/Invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
@@ -15,6 +13,8 @@ import '../models/sales_models.dart';
 import '../services/barcode_service.dart';
 import '../data/sales_repository.dart';
 import 'widgets/add_order_item_dialog.dart';
+import 'widgets/order_attachments.dart';
+import '../../../core/services/file_upload_service.dart';
 import '../../Inventory/presentation/add_new_party_screen.dart';
 import '../../Inventory/presentation/scan_code_screen.dart';
 
@@ -324,7 +324,6 @@ class AddPurchaseOrderScreen extends StatefulWidget {
 
 class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
   final SalesRepository _salesRepository = SalesRepository();
-  final ImagePicker _imagePicker = ImagePicker();
 
   bool _isEditing = false;
   int _orderNo = 1;
@@ -347,8 +346,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
   String? _selectedTerms;
   bool _termsExpanded = false;
 
-  File? _pickedImage;
-  File? _pickedDocument;
+  final _attachments = OrderAttachmentsController(FileOwner.purchase);
 
   final List<OrderItemModel> _items = [];
 
@@ -384,6 +382,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
 
     if (_isEditing) {
       _prefillFromExisting(widget.existingOrder!);
+      _attachments.load(widget.existingOrder!.id);
     } else if (widget.initialParty != null) {
       _partyNameController.text = widget.initialParty!.name;
     }
@@ -402,6 +401,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
     _totalAmountController.dispose();
     _paidController.dispose();
     _noteController.dispose();
+    _attachments.dispose();
     super.dispose();
   }
 
@@ -598,30 +598,6 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
     }
   }
 
-  Future<void> _pickImage() async {
-    try {
-      final XFile? image = await _imagePicker.pickImage(
-          source: ImageSource.gallery, imageQuality: 75);
-      if (image == null) return;
-      setState(() => _pickedImage = File(image.path));
-    } catch (e) {
-      debugPrint('Image pick error: $e');
-    }
-  }
-
-  Future<void> _pickDocument() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
-      );
-      if (result == null || result.files.single.path == null) return;
-      setState(() => _pickedDocument = File(result.files.single.path!));
-    } catch (e) {
-      debugPrint('Document pick error: $e');
-    }
-  }
-
   Future<void> _addItem({OrderItemModel? existing}) async {
     await _loadSavedItems();
     final result = await showDialog<OrderItemModel>(
@@ -688,18 +664,15 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Added "${foundItem.name}" to purchase order'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.success,
-            duration: const Duration(seconds: 2),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
+        ToastService.show(
+          'Added "${foundItem.name}" to purchase order',
+          success: true,
+          duration: const Duration(seconds: 2),
         );
       }
     } else {
       if (mounted) {
+<<<<<<< HEAD
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(problem),
@@ -708,6 +681,11 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
             duration: const Duration(seconds: 3),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
+=======
+        ToastService.show(
+          'No item found with barcode "$barcode"',
+          duration: const Duration(seconds: 3),
+>>>>>>> MERGE_HEAD
         );
       }
     }
@@ -1220,10 +1198,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
 
   Future<void> _save({bool andNew = false}) async {
     if (_partyNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Party name is required'),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ToastService.show('Party name is required');
       return;
     }
 
@@ -1257,11 +1232,13 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
           : DateTime.now(),
     );
 
+    var synced = true;
     if (_isEditing) {
-      await _salesRepository.updatePurchaseOrder(purchaseOrder);
+      synced = await _salesRepository.updatePurchaseOrder(purchaseOrder);
     } else {
       await _salesRepository.insertPurchaseOrder(purchaseOrder);
     }
+    _attachments.saveFor(purchaseOrder.id);
 
     // Auto-record or update Payment Out for upfront paid amount
     if (_paidAmount > 0) {
@@ -1300,15 +1277,14 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
     HapticFeedback.mediumImpact();
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(_isEditing
-          ? 'Purchase updated successfully!'
-          : 'Purchase saved successfully!'),
-      backgroundColor: JoynColors.success,
-      behavior: SnackBarBehavior.floating,
-      margin: const EdgeInsets.all(16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ));
+    if (!synced) {
+      ToastService.show('Saved locally. Pending sync.', color: ToastService.info);
+    } else {
+      ToastService.show(
+        _isEditing ? 'Purchase updated successfully!' : 'Purchase saved successfully!',
+        success: true,
+      );
+    }
 
     if (andNew && !_isEditing) {
       setState(() {
@@ -1321,8 +1297,6 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
         _items.clear();
         _isPaidChecked = false;
         _isOneTimeParty = false;
-        _pickedImage = null;
-        _pickedDocument = null;
       });
       _openPurchaseOrderPreview(purchaseOrder, popAfterClose: false);
     } else {
@@ -2399,81 +2373,100 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
       onLongPress: () => _removeItem(item.id),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: JoynColors.chipBackground,
           borderRadius: BorderRadius.circular(_P.rMd),
           border: Border.all(color: JoynColors.border.withValues(alpha: 0.5)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    gradient: _P.primaryGrad,
-                    borderRadius: BorderRadius.circular(6),
-                    boxShadow: _P.glow(JoynColors.primary, 0.25),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          gradient: _P.primaryGrad,
+                          borderRadius: BorderRadius.circular(6),
+                          boxShadow: _P.glow(JoynColors.primary, 0.25),
+                        ),
+                        child: Text('#${index + 1}',
+                            style: JoynTypography.caption.copyWith(
+                                fontSize: 11,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(item.itemName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: JoynTypography.bodyLarge.copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                                color: JoynColors.primary)),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _P.successSoft,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: JoynColors.success.withValues(alpha: 0.2)),
+                        ),
+                        child: Text('₹${item.total.toStringAsFixed(0)}',
+                            style: JoynTypography.bodyMedium.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: JoynColors.success)),
+                      ),
+                      const SizedBox(width: 32),
+                    ],
                   ),
-                  child: Text('#${index + 1}',
-                      style: JoynTypography.caption.copyWith(
-                          fontSize: 11,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(item.itemName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: JoynTypography.bodyLarge.copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                          color: JoynColors.primary)),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _P.successSoft,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: JoynColors.success.withValues(alpha: 0.2)),
+                  const SizedBox(height: 12),
+                  _itemDetailRow(
+                    'Item Subtotal',
+                    '${item.qty} ${item.unit.isNotEmpty ? '${item.unit} ' : ''}x ${item.unitPrice.toStringAsFixed(0)}',
+                    JoynColors.secondaryText,
+                    valueColor: JoynColors.primary,
                   ),
-                  child: Text('₹${item.total.toStringAsFixed(0)}',
-                      style: JoynTypography.bodyMedium.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: JoynColors.success)),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  _itemDetailRow(
+                    'Discount ($discountPercent%)',
+                    '₹ ${item.discountAmount.toStringAsFixed(0)}',
+                    _P.warningColor,
+                    valueColor: _P.warningColor,
+                  ),
+                  const SizedBox(height: 6),
+                  _itemDetailRow(
+                    'Tax',
+                    '${item.taxRate.toStringAsFixed(0)}%  •  ₹${item.taxAmount.toStringAsFixed(0)}',
+                    JoynColors.secondaryText,
+                    valueColor: JoynColors.primary,
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            _itemDetailRow(
-              'Item Subtotal',
-              '${item.qty} ${item.unit.isNotEmpty ? '${item.unit} ' : ''}x ${item.unitPrice.toStringAsFixed(0)}',
-              JoynColors.secondaryText,
-              valueColor: JoynColors.primary,
-            ),
-            const SizedBox(height: 6),
-            _itemDetailRow(
-              'Discount ($discountPercent%)',
-              '₹ ${item.discountAmount.toStringAsFixed(0)}',
-              _P.warningColor,
-              valueColor: _P.warningColor,
-            ),
-            const SizedBox(height: 6),
-            _itemDetailRow(
-              'Tax',
-              '${item.taxRate.toStringAsFixed(0)}%  •  ₹${item.taxAmount.toStringAsFixed(0)}',
-              JoynColors.secondaryText,
-              valueColor: JoynColors.primary,
+            PositionedDirectional(
+              top: 0,
+              end: 0,
+              child: IconButton(
+                tooltip: 'Remove item',
+                onPressed: () => _removeItem(item.id),
+                icon: const Icon(Icons.close_rounded, size: 18),
+                color: JoynColors.secondaryText,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: EdgeInsets.zero,
+              ),
             ),
           ],
         ),
@@ -2944,139 +2937,17 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              _PressScale(
-                onTap: _pickImage,
-                child: Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    color: JoynColors.chipBackground,
-                    border: Border.all(
-                        color: JoynColors.border.withValues(alpha: 0.8),
-                        width: 1.2),
-                    borderRadius: BorderRadius.circular(_P.rMd),
-                  ),
-                  child: _pickedImage != null
-                      ? Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.file(_pickedImage!,
-                            fit: BoxFit.cover),
-                      ),
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: GestureDetector(
-                          onTap: () =>
-                              setState(() => _pickedImage = null),
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: const BoxDecoration(
-                                color: Colors.black54,
-                                shape: BoxShape.circle),
-                            child: const Icon(Icons.close,
-                                size: 12, color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                      : Stack(
-                    children: [
-                      Center(
-                        child: Icon(Icons.image_outlined,
-                            size: 36,
-                            color: JoynColors.secondaryText
-                                .withValues(alpha: 0.6)),
-                      ),
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: Container(
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            gradient: _P.primaryGrad,
-                            shape: BoxShape.circle,
-                            boxShadow:
-                            _P.glow(JoynColors.primary, 0.35),
-                          ),
-                          child: const Icon(Icons.add,
-                              size: 14, color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              OrderPhotoTile(controller: _attachments),
             ],
           ),
-          const SizedBox(height: 16),
-          _PressScale(
-            onTap: _pickDocument,
-            child: Container(
-              height: 60,
-              decoration: BoxDecoration(
-                color: JoynColors.chipBackground,
-                borderRadius: BorderRadius.circular(_P.rMd),
-                border: Border.all(
-                    color: JoynColors.border.withValues(alpha: 0.8),
-                    width: 1.2),
-              ),
-              child: Center(
-                child: _pickedDocument != null
-                    ? Row(
-                  children: [
-                    const SizedBox(width: 14),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        gradient: _P.primaryGrad,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: _P.glow(JoynColors.primary, 0.25),
-                      ),
-                      child: const Icon(Icons.description,
-                          color: Colors.white, size: 14),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _pickedDocument!.path.split('/').last,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: JoynTypography.bodyMedium.copyWith(
-                            fontSize: 13,
-                            color: JoynColors.primary,
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () =>
-                          setState(() => _pickedDocument = null),
-                    ),
-                  ],
-                )
-                    : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.description_outlined,
-                        size: 20,
-                        color: JoynColors.secondaryText
-                            .withValues(alpha: 0.7)),
-                    const SizedBox(width: 10),
-                    Text('Add Document',
-                        style: JoynTypography.bodyMedium.copyWith(
-                            fontSize: 14,
-                            color: JoynColors.secondaryText,
-                            fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OrderAttachmentMessage(
+                controller: _attachments, kind: 'photo'),
           ),
+          const SizedBox(height: 16),
+          OrderDocumentTile(controller: _attachments),
+          OrderAttachmentMessage(controller: _attachments, kind: 'document'),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.only(left: 4),

@@ -9,12 +9,15 @@
 // or Delete / Edit when viewing an existing sale.
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/utils/uuid_helper.dart';
+import '../../../core/utils/mobile_number_utility.dart';
 import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 
 const List<String> _kPaymentTypes = ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Cheque'];
 
@@ -44,6 +47,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
 
   late final _customerNameController = TextEditingController(text: widget.existingSale?.customerName ?? widget.party.name);
   late final _customerPhoneController = TextEditingController(text: widget.existingSale?.customerPhone ?? widget.party.contactNumber);
+  String? _customerPhoneError;
   late final _totalAmountController = TextEditingController(text: widget.existingSale != null ? widget.existingSale!.totalAmount.toStringAsFixed(2) : '');
   late final _receivedController = TextEditingController(text: widget.existingSale != null ? widget.existingSale!.receivedAmount.toStringAsFixed(2) : '');
   late final _descriptionController = TextEditingController(text: widget.existingSale?.description ?? '');
@@ -245,11 +249,18 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
 
   Future<void> _save({bool andNew = false}) async {
     if (_customerNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Customer Name is required')));
+      ToastService.show('Customer Name is required');
+      return;
+    }
+    final phoneError = MobileNumberUtility.validate(_customerPhoneController.text, required: true);
+    setState(() {
+      _customerPhoneError = phoneError;
+    });
+    if (phoneError != null) {
       return;
     }
     if (_totalAmount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a total amount')));
+      ToastService.show('Enter a total amount');
       return;
     }
 
@@ -271,22 +282,23 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
       createdAt: widget.existingSale?.createdAt ?? DateTime.now(),
     );
 
+    var synced = true;
     if (_isEditMode) {
-      await _salesRepository.updateSaleOrder(sale);
+      synced = await _salesRepository.updateSaleOrder(sale);
     } else {
       await _salesRepository.insertSaleOrder(sale);
     }
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_isEditMode ? 'Sale updated!' : 'Sale saved!'),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    if (!synced) {
+      ToastService.show('Saved locally. Pending sync.', color: ToastService.info);
+    } else {
+      ToastService.show(
+        _isEditMode ? 'Sale updated!' : 'Sale saved!',
+        success: true,
+      );
+    }
 
     if (andNew) {
       setState(() {
@@ -443,7 +455,19 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
           const SizedBox(height: 8),
           _labeledField(label: 'Customer Name *', controller: _customerNameController),
           const SizedBox(height: 14),
-          _labeledField(label: 'Phone Number', controller: _customerPhoneController, keyboardType: TextInputType.phone),
+          JoynInternationalPhoneField(
+            label: 'Phone Number',
+            controller: _customerPhoneController,
+            required: true,
+            errorText: _customerPhoneError,
+            onChanged: (value) {
+              if (_customerPhoneError != null) {
+                setState(() {
+                  _customerPhoneError = MobileNumberUtility.validate(value, required: true);
+                });
+              }
+            },
+          ),
           const SizedBox(height: 14),
           InkWell(
             onTap: _addItemsDialog,

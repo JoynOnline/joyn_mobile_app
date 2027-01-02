@@ -1,6 +1,7 @@
 // lib/features/orders/presentation/purchase_order_detail_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/joyn_colors.dart';
@@ -12,6 +13,8 @@ import 'add_purchase_order_screen.dart';
 import 'package:joyn/features/invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/services/file_upload_service.dart';
+import 'widgets/order_attachments.dart';
 import 'widgets/order_list_widgets.dart';
 
 // ==================== Premium Helpers ====================
@@ -272,16 +275,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
 
       widget.onChanged?.call();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Purchase order deleted!'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: JoynColors.error,
-          margin: const EdgeInsets.all(16),
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      );
+      ToastService.show('Purchase order deleted!', success: true);
       Navigator.of(context).pop(true);
     }
   }
@@ -310,16 +304,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
 
       if (mounted) {
         HapticFeedback.mediumImpact();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Updated successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.success,
-            margin: const EdgeInsets.all(16),
-            shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        );
+        ToastService.show('Updated successfully!', success: true);
       }
     }
   }
@@ -399,6 +384,10 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                   _AnimatedEntry(
                       delayMs: 180, child: _buildSummarySection()),
                   const SizedBox(height: 12),
+                  OrderAttachmentsSection(
+                    owner: FileOwner.purchase,
+                    orderId: _order.id,
+                  ),
                   _AnimatedEntry(delayMs: 240, child: _buildMetaSection()),
                   const SizedBox(height: 16),
                 ],

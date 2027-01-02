@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// A fully custom crop dialog — no `image_cropper` plugin, no native
@@ -72,11 +73,23 @@ class _CustomCropDialogState extends State<CustomCropDialog> {
     _loadImage();
   }
 
+  @override
+  void dispose() {
+    // Not left to the garbage collector: a photo takes several MB.
+    _image?.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadImage() async {
     final bytes = await widget.imageFile.readAsBytes();
     final codec = await ui.instantiateImageCodec(bytes);
     final frame = await codec.getNextFrame();
     final image = frame.image;
+    codec.dispose();
+    if (!mounted) {
+      image.dispose();
+      return;
+    }
 
     final displayRect = _computeContainRect(
       const Size(_boxWidth, _boxHeight),
@@ -306,7 +319,9 @@ class _CustomCropDialogState extends State<CustomCropDialog> {
       );
       final picture = recorder.endRecording();
       final outputImage = await picture.toImage(outW.round(), outH.round());
+      picture.dispose();
       final byteData = await outputImage.toByteData(format: ui.ImageByteFormat.png);
+      outputImage.dispose();
 
       if (byteData == null) {
         if (mounted) Navigator.pop(context);
@@ -324,9 +339,7 @@ class _CustomCropDialogState extends State<CustomCropDialog> {
     } catch (e) {
       if (mounted) {
         setState(() => _isCropping = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not crop image: $e')),
-        );
+        ToastService.show('Could not crop image: $e');
       }
     }
   }

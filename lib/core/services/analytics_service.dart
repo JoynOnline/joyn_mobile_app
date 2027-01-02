@@ -1,5 +1,6 @@
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/foundation.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
 
@@ -90,108 +91,48 @@ class AnalyticsService {
     };
   }
 
-  static Future<void> logBusinessSetupComplete({
-    required String platform,
-    String? businessType,
-  }) => _logEvent('business_setup_complete', {
-    'platform': platform,
-    if (businessType != null && businessType.isNotEmpty)
-      'business_type': businessType,
-  });
+  // Milestones (business_setup_complete, first_*), invoice_created and payment_recorded are
+  // recorded by the backend (GA4 Measurement Protocol). Flutter must not send them too.
 
-  static Future<void> logFirstItemAdded({required String platform}) =>
-      _logEvent('first_item_added', {'platform': platform});
+  /// Whether a share_plus result should count as a completed share.
+  ///
+  /// share_plus reports [ShareResultStatus.dismissed] only when the user closed
+  /// the sheet without choosing an action. Other statuses count as shared:
+  /// `success` (an action was chosen; on Android this does not prove the target
+  /// app finished) and `unavailable` (the platform gives no cancel signal).
+  static bool wasShareCompleted(ShareResult result) =>
+      result.status != ShareResultStatus.dismissed;
 
-  static Future<void> logFirstPartyAdded({
-    required String platform,
-    required String partyType,
-  }) => _logEvent('first_party_added', {
-    'platform': platform,
-    'party_type': partyType,
-  });
-
-  static Future<void> logFirstInvoiceCreated({
-    required String platform,
-    required double value,
-  }) => _logEvent('first_invoice_created', {
-    'platform': platform,
-    'value': value,
-    'currency': 'INR',
-  });
-
-  static Future<void> logFirstPurchaseCreated({
-    required String platform,
-    required double value,
-  }) => _logEvent('first_purchase_created', {
-    'platform': platform,
-    'value': value,
-    'currency': 'INR',
-  });
-
-  static Future<void> logFirstPaymentRecorded({
-    required String platform,
-    required String direction,
-  }) => _logEvent('first_payment_recorded', {
-    'platform': platform,
-    'direction': direction,
-  });
-
-  static Future<void> logInvoiceCreated({
-    required String platform,
-    required double value,
-    required bool hasGst,
-  }) async {
-    await _logEvent('invoice_created', {
-      'platform': platform,
-      'value': value,
-      'currency': 'INR',
-      'gst': hasGst ? 'yes' : 'no',
-    });
-  }
-
+  /// Call once per user action that actually shared an invoice. Callers must
+  /// not call this for printing or for cancelled shares.
   static Future<void> logInvoiceShared({
     required String platform,
     required String method,
   }) => _logEvent('invoice_shared', {'platform': platform, 'method': method});
 
-  static Future<void> logPaymentRecorded({
-    required String platform,
-    required String direction,
-    required String mode,
-  }) async {
-    await _logEvent('payment_recorded', {
-      'platform': platform,
-      'direction': direction,
-      'mode': mode,
-    });
-  }
-
-  static Future<void> logPurchaseCreated({
-    required String platform,
-    required double value,
-  }) async {
-    await _logEvent('purchase_created', {
-      'platform': platform,
-      'value': value,
-      'currency': 'INR',
-    });
-  }
-
-  static Future<void> logItemAdded({required String platform}) async {
-    await _logEvent('item_added', {'platform': platform});
-  }
-
-  static Future<void> logPartyAdded({
-    required String platform,
-    required String partyType,
-  }) async {
-    await _logEvent('party_added', {
-      'platform': platform,
-      'party_type': partyType,
-    });
-  }
 
   static String get platform => _getPlatform();
+
+  /// Firebase app-instance id, sent to the backend at OTP and Google sign-in so
+  /// server-side GA4 (Measurement Protocol) events join the app's identity.
+  /// Returns null when unavailable; it is never fabricated.
+  static Future<String?> appInstanceId() async {
+    if (kIsWeb) return null;
+    try {
+      final id = await _analytics.appInstanceId;
+      final trimmed = id?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[Firebase Analytics] app_instance_id unavailable: $e');
+      return null;
+    }
+  }
+
+  /// `{'app_instance_id': ...}` for request bodies, or null when unavailable.
+  static Future<Map<String, String>?> appInstanceIdPayload() async {
+    final id = await appInstanceId();
+    return id == null ? null : {'app_instance_id': id};
+  }
 
   /// Set or clear the authenticated database user ID for Firebase Analytics.
   static Future<bool> setUserId(String? userId) async {

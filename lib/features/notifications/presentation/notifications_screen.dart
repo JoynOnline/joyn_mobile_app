@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -84,13 +85,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           _unreadCount = 0;
         });
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('All notifications marked as read'),
-              backgroundColor: Color(0xFF10B981),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          ToastService.show('All notifications marked as read', success: true);
         }
       }
     } catch (_) {}
@@ -108,22 +103,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _triggerLowStockScan() async {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Row(
-          children: [
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-            ),
-            SizedBox(width: 12),
-            Text('Scanning inventory stock levels...'),
-          ],
-        ),
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
+    ToastService.show(
+      'Scanning inventory stock levels...',
+      color: ToastService.info,
+      duration: const Duration(seconds: 2),
     );
 
     final res = await ApiService.checkLowStockAlerts();
@@ -132,16 +115,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (res['success'] == true) {
       final created = res['createdAlerts'] ?? 0;
       final count = res['lowStockCount'] ?? 0;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            created > 0
-                ? 'Scan complete: $created new low stock alert(s) generated!'
-                : 'Stock levels verified: $count item(s) below threshold.',
-          ),
-          backgroundColor: const Color(0xFF4338CA),
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        created > 0 ? 'Scan complete: $created new low stock alert(s) generated!' : 'Stock levels verified: $count item(s) below threshold.',
+        success: true,
       );
       _loadNotifications();
     }
@@ -595,11 +571,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: '${notif.title}\n\n${notif.body}'));
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Notification copied to clipboard'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        ToastService.show(
+                          'Notification copied to clipboard',
+                          color: ToastService.info,
                         );
                       },
                     ),

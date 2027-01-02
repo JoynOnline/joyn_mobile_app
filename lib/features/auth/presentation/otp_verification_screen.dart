@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sms_autofill/sms_autofill.dart';
 import '../../../core/services/otp_autofill_service.dart';
+import '../../../core/services/auth_analytics_resolver.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/widgets/joyn_button.dart';
@@ -89,9 +91,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
         : _enteredCode.trim();
 
     if (otpToVerify.length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter the 4-digit OTP')),
-      );
+      ToastService.show('Please enter the 4-digit OTP');
       return;
     }
 
@@ -110,11 +110,9 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
       });
       if (res['success'] == true) {
         // Go to company selection and clear auth stack so back navigation cannot re-enter OTP
-        context.go('/company-selection');
+        context.go('/company-selection', extra: extractAuthUserId(res));
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res['message'] ?? 'OTP verification failed')),
-        );
+        ToastService.show(res['message'] ?? 'OTP verification failed');
       }
     }
   }

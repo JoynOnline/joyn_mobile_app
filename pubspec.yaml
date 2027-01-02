@@ -36,9 +36,10 @@ dependencies:
   go_router: ^14.2.0
   video_player: ^2.8.6
   google_fonts: ^6.2.1
-  sms_autofill: ^2.4.0
+  sms_autofill: 2.5.0
   shared_preferences: ^2.2.3
   image_picker: ^1.1.2
+  camera: ^0.11.4
   share_plus: ^10.0.2
   path_provider: ^2.1.3
   qr_flutter: ^4.1.0
@@ -55,13 +56,21 @@ dependencies:
   firebase_auth: ^5.7.0
   firebase_messaging: ^15.1.3
   http: ^1.2.2
+<<<<<<< HEAD
+=======
+  flutter_blue_plus: ^2.3.14
+  image: ^4.3.0
+  crypto: ^3.0.3
+  archive: ^4.0.0
+  qr: ^3.0.2
+>>>>>>> MERGE_HEAD
   barcode: ^2.2.9
   google_sign_in: ^6.2.2
   firebase_analytics: ^11.6.0
+  intl_phone_field: ^3.2.0
   in_app_update: ^5.0.0
   upgrader: ^13.8.0
-
-
+  app_links: ^7.2.2
 
 dev_dependencies:
   flutter_test:
@@ -84,8 +93,10 @@ flutter:
     - assets/joynrealsplash.mp4
     - assets/logoonvideo.png
     - assets/logoicon.jpeg
-#    - assets/shop.png
-#    - assets/bell.png
+    - assets/demo_logo.png
+    - assets/demo_printer.png
+    #    - assets/shop.png
+    #    - assets/bell.png
     - assets/avatars/
 
   # An image asset can refer to one or more resolution-specific "variants", see

@@ -1,4 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { FileValidationError, validateImageDataOrUrl } from '../utils/file.utils.js';
 import { getDbPool } from '../db/connection.js';
 
 export async function createBusinessHandler(req: FastifyRequest, reply: FastifyReply) {
@@ -416,7 +417,7 @@ export async function updateBusinessBrandingHandler(req: FastifyRequest, reply: 
              SELECT 1 FROM team_members tm
              JOIN roles r ON tm.role_id = r.id
              WHERE tm.business_id = b.id AND (tm.user_id = $2 OR tm.phone = $3 OR tm.phone = $4 OR RIGHT(tm.phone, 10) = $3)
-               AND tm.is_active = 1 AND (r.access_admin = 1 OR r.access_admin = true)
+               AND tm.is_active = 1 AND r.access_admin::int = 1
            )
          )
          LIMIT 1`,
@@ -536,6 +537,7 @@ export async function uploadBusinessLogoHandler(req: FastifyRequest, reply: Fast
     if (!logoData) {
       return reply.status(400).send({ success: false, message: 'Logo data (base64 or URL) is required.' });
     }
+    validateImageDataOrUrl(logoData);
 
     const pool = getDbPool();
     let bizRes;
@@ -549,7 +551,7 @@ export async function uploadBusinessLogoHandler(req: FastifyRequest, reply: Fast
              SELECT 1 FROM team_members tm
              JOIN roles r ON tm.role_id = r.id
              WHERE tm.business_id = b.id AND (tm.user_id = $2 OR tm.phone = $3 OR tm.phone = $4 OR RIGHT(tm.phone, 10) = $3)
-               AND tm.is_active = 1 AND (r.access_admin = 1 OR r.access_admin = true)
+               AND tm.is_active = 1 AND r.access_admin::int = 1
            )
          )
          LIMIT 1`,
@@ -572,6 +574,9 @@ export async function uploadBusinessLogoHandler(req: FastifyRequest, reply: Fast
       logoUrl: logoData
     });
   } catch (error: any) {
+    if (error instanceof FileValidationError) {
+      return reply.status(error.statusCode).send({ success: false, message: error.message });
+    }
     console.error('Upload Logo Error:', error);
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to upload logo.' });
   }
@@ -589,6 +594,7 @@ export async function uploadBusinessSignatureHandler(req: FastifyRequest, reply:
     if (!signatureData) {
       return reply.status(400).send({ success: false, message: 'Signature data (base64 or URL) is required.' });
     }
+    validateImageDataOrUrl(signatureData);
 
     const pool = getDbPool();
     let bizRes;
@@ -602,7 +608,7 @@ export async function uploadBusinessSignatureHandler(req: FastifyRequest, reply:
              SELECT 1 FROM team_members tm
              JOIN roles r ON tm.role_id = r.id
              WHERE tm.business_id = b.id AND (tm.user_id = $2 OR tm.phone = $3 OR tm.phone = $4 OR RIGHT(tm.phone, 10) = $3)
-               AND tm.is_active = 1 AND (r.access_admin = 1 OR r.access_admin = true)
+               AND tm.is_active = 1 AND r.access_admin::int = 1
            )
          )
          LIMIT 1`,
@@ -625,6 +631,9 @@ export async function uploadBusinessSignatureHandler(req: FastifyRequest, reply:
       signatureUrl: signatureData
     });
   } catch (error: any) {
+    if (error instanceof FileValidationError) {
+      return reply.status(error.statusCode).send({ success: false, message: error.message });
+    }
     console.error('Upload Signature Error:', error);
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to upload signature.' });
   }

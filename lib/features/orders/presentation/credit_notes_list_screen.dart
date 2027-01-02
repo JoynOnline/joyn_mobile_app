@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
@@ -160,12 +161,11 @@ class _CreditNotesListScreenState extends State<CreditNotesListScreen> {
                         ),
                         onPressed: () async {
                           if (customerCtrl.text.trim().isEmpty || itemNameCtrl.text.trim().isEmpty || computedTotal <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Please fill required fields and valid total.')),
+                            ToastService.show(
+                              'Please fill required fields and valid total.',
                             );
                             return;
                           }
-                          final scaffoldMessenger = ScaffoldMessenger.of(context);
                           Navigator.pop(ctx);
                           final res = await ApiService.createCreditNote({
                             'customerName': customerCtrl.text.trim(),
@@ -186,19 +186,14 @@ class _CreditNotesListScreenState extends State<CreditNotesListScreen> {
                           });
                           if (!mounted) return;
                           if (res['success'] == true) {
-                            scaffoldMessenger.showSnackBar(
-                              SnackBar(
-                                content: Text(res['message'] ?? 'Credit Note recorded!'),
-                                backgroundColor: Colors.green.shade700,
-                              ),
+                            ToastService.show(
+                              res['message'] ?? 'Credit Note recorded!',
+                              success: true,
                             );
                             _loadCreditNotes();
                           } else {
-                            scaffoldMessenger.showSnackBar(
-                              SnackBar(
-                                content: Text(res['message'] ?? 'Failed to record credit note.'),
-                                backgroundColor: Colors.red.shade700,
-                              ),
+                            ToastService.show(
+                              res['message'] ?? 'Failed to record credit note.',
                             );
                           }
                         },

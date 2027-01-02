@@ -1,11 +1,20 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show SnackBar, Text;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import 'api_service.dart';
-import 'update_service.dart' show scaffoldMessengerKey;
+import 'file_upload_service.dart';
+import 'toast_service.dart';
+
+enum OrderKind {
+  sale('pending_sale_edits'),
+  purchase('pending_purchase_edits');
+
+  const OrderKind(this.storageKey);
+  final String storageKey;
+}
 
 class SyncService {
   static const String _keyLastSync = 'last_sync_timestamp';
@@ -13,6 +22,7 @@ class SyncService {
 
   static SyncService? _instance;
   static SharedPreferences? _prefs;
+  final _sendingEdits = <(OrderKind, String)>{};
 
   SyncService._();
 
@@ -87,6 +97,58 @@ class SyncService {
     await _prefs?.remove(_keyPendingMutations);
   }
 
+  // Edits use the order endpoints so inventory is reconciled against the old order.
+  Map<String, dynamic> _edits(OrderKind kind) => jsonDecode(
+    _prefs?.getString(kind.storageKey) ?? '{}',
+  ) as Map<String, dynamic>;
+
+  Set<String> get pendingSaleEditIds => _edits(OrderKind.sale).keys.toSet();
+  Set<String> get pendingPurchaseEditIds => _edits(OrderKind.purchase).keys.toSet();
+
+  Future<bool> syncOrderEdit(OrderKind kind, Map<String, dynamic> payload) async {
+    final id = payload['id'] as String;
+    final edits = _edits(kind);
+    edits[id] = payload;
+    if (!await _prefs!.setString(kind.storageKey, jsonEncode(edits))) {
+      throw StateError('Could not persist the pending ${kind.name} edit');
+    }
+    return _pushEdit(kind, id);
+  }
+
+  Future<void> discardOrderEdit(OrderKind kind, String id) async {
+    final edits = _edits(kind);
+    if (edits.remove(id) != null) {
+      await _prefs!.setString(kind.storageKey, jsonEncode(edits));
+    }
+  }
+
+  Future<bool> _pushEdit(OrderKind kind, String id) async {
+    final key = (kind, id);
+    if (!_sendingEdits.add(key)) return false;
+    try {
+      final edit = _edits(kind)[id] as Map<String, dynamic>?;
+      if (edit == null) return true;
+      final businessId = edit['businessId'] as String?;
+      final sale = kind == OrderKind.sale;
+      var result = sale
+          ? await ApiService.updateSaleOrder(id, edit, businessId)
+          : await ApiService.updatePurchaseOrder(id, edit, businessId);
+      if (result['notFound'] == true && _edits(kind).containsKey(id)) {
+        result = sale
+            ? await ApiService.createSaleOrder(edit, businessId)
+            : await ApiService.createPurchaseOrder(edit, businessId);
+      }
+      if (result['success'] != true) return false;
+      // A newer edit may have arrived while this request was in flight.
+      if (jsonEncode(_edits(kind)[id]) == jsonEncode(edit)) {
+        await discardOrderEdit(kind, id);
+      }
+      return !_edits(kind).containsKey(id);
+    } finally {
+      _sendingEdits.remove(key);
+    }
+  }
+
   /// Perform two-way delta synchronization (Push then Pull)
   Future<Map<String, dynamic>> performFullSync({String? businessId}) async {
     debugPrint('SyncService: Starting two-way delta sync...');
@@ -115,10 +177,10 @@ class SyncService {
         // Deletes refused because items still use the location: tell the user why.
         final conflicts = pushRes['locationConflicts'] as List? ?? [];
         if (conflicts.isNotEmpty) {
-          scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
-            content: Text(conflicts.map((c) => c['message']).join('\n')),
+          ToastService.show(
+            conflicts.map((c) => c['message']).join('\n'),
             duration: const Duration(seconds: 6),
-          ));
+          );
         }
         pushStats = pushRes['stats'] ?? pushRes['processed'] ?? {};
         debugPrint('SyncService: Push completed successfully. Stats: $pushStats');
@@ -130,6 +192,24 @@ class SyncService {
           'phase': 'push'
         };
       }
+    }
+
+    // Offline sales are on the server now, so their files can follow.
+    unawaited(FileUploadService.flush());
+
+    var pendingEdits = false;
+    for (final kind in OrderKind.values) {
+      for (final entry in _edits(kind).entries) {
+        if (businessId != null && entry.value['businessId'] != businessId) continue;
+        if (!await _pushEdit(kind, entry.key)) pendingEdits = true;
+      }
+    }
+    if (pendingEdits) {
+      return {
+        'success': false,
+        'message': 'Order edits are still pending sync.',
+        'phase': 'push',
+      };
     }
 
     // 2. Pull incremental updates since last sync timestamp
@@ -217,6 +297,14 @@ class SyncService {
       final db = await DatabaseHelper().database;
       final batch = db.batch();
 
+      // The rows below are replaced whole, and the server does not send photos.
+      Future<Map<String, String>> photosOf(String table) async => {
+        for (final row in await db.query(table, columns: ['id', 'photoPath']))
+          row['id'].toString(): row['photoPath'] as String? ?? '',
+      };
+      final itemPhotos = await photosOf('items');
+      final partyPhotos = await photosOf('parties');
+
       // 1. Items
       final items = (delta['items'] as List?) ?? [];
       for (final i in items) {
@@ -245,6 +333,7 @@ class SyncService {
             'category': i['category'] ?? 'General',
             'hsnSac': i['hsnSac']?.toString() ?? '',
             'location': i['location']?.toString() ?? '',
+            'photoPath': itemPhotos[id] ?? '',
             'purchasePrice': (i['purchasePrice'] as num?)?.toDouble() ?? 0,
             'sellingPrice': (i['sellingPrice'] as num?)?.toDouble() ?? 0,
             'salePriceTaxMode': i['salePriceTaxMode']?.toString() ?? 'withoutTax',
@@ -275,6 +364,7 @@ class SyncService {
             'email': p['email'] ?? '',
             'address': p['address'] ?? '',
             'city': p['city'] ?? '',
+            'photoPath': partyPhotos[id] ?? '',
             'partyType': p['partyType'] ?? 'customer',
             'openingBalance': (p['openingBalance'] as num?)?.toDouble() ?? 0,
             'balanceType': p['balanceType'] ?? 'toReceive',
@@ -286,9 +376,10 @@ class SyncService {
 
       // 3. Sales Orders
       final sales = (delta['salesOrders'] as List?) ?? [];
+      final pendingEdits = pendingSaleEditIds;
       for (final s in sales) {
         final id = s['id']?.toString() ?? '';
-        if (id.isEmpty) continue;
+        if (id.isEmpty || pendingEdits.contains(id)) continue;
         if (s['isDeleted'] == true || s['isDeleted'] == 1) {
           batch.delete('sales_orders', where: 'id = ?', whereArgs: [id]);
         } else {
@@ -312,9 +403,10 @@ class SyncService {
 
       // 4. Purchase Orders
       final purchases = (delta['purchaseOrders'] as List?) ?? [];
+      final pendingPurchases = pendingPurchaseEditIds;
       for (final po in purchases) {
         final id = po['id']?.toString() ?? '';
-        if (id.isEmpty) continue;
+        if (id.isEmpty || pendingPurchases.contains(id)) continue;
         if (po['isDeleted'] == true || po['isDeleted'] == 1) {
           batch.delete('purchase_orders', where: 'id = ?', whereArgs: [id]);
         } else {

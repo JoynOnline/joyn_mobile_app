@@ -2,6 +2,7 @@
 
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,7 +26,9 @@ enum _SortOption { dateDesc, dateAsc, amountHigh, amountLow, customerAsc }
 
 // ==================== Main Screen ====================
 class SaleOrdersListScreen extends StatefulWidget {
-  const SaleOrdersListScreen({super.key});
+  const SaleOrdersListScreen({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   State<SaleOrdersListScreen> createState() => _SaleOrdersListScreenState();
@@ -228,9 +231,25 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
   }
 
   DateTime _parseDate(String dateStr) {
+    final s = dateStr.trim();
+    // Cloud-synced orders can carry ISO dates (e.g. 2026-12-05 or 2026-12-05T00:00:00.000Z).
+    final iso = DateTime.tryParse(s);
+    if (iso != null) {
+      final local = iso.toLocal();
+      return DateTime(local.year, local.month, local.day);
+    }
     try {
-      final parts = dateStr.split('/');
+      final parts = s.split(RegExp(r'[/-]'));
       if (parts.length == 3) {
+        if (parts[0].length == 4) {
+          // YYYY-MM-DD
+          return DateTime(
+            int.parse(parts[0]),
+            int.parse(parts[1]),
+            int.parse(parts[2]),
+          );
+        }
+        // DD/MM/YYYY or DD-MM-YYYY
         return DateTime(
           int.parse(parts[2]),
           int.parse(parts[1]),
@@ -318,20 +337,20 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/Invoice_${order.invoiceNo}.pdf');
       await file.writeAsBytes(bytes);
-      await Share.shareXFiles(
+      final result = await Share.shareXFiles(
         [XFile(file.path)],
         text: 'Tax Invoice INV-${order.invoiceNo} from ${data.businessName}',
         subject: 'Tax Invoice INV-${order.invoiceNo}',
       );
-      await AnalyticsService.logInvoiceShared(
-        platform: AnalyticsService.platform,
-        method: 'pdf',
-      );
+      if (AnalyticsService.wasShareCompleted(result)) {
+        await AnalyticsService.logInvoiceShared(
+          platform: AnalyticsService.platform,
+          method: 'pdf',
+        );
+      }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to share Invoice PDF: $e')),
-      );
+      ToastService.show('Failed to share Invoice PDF: $e');
     }
   }
 
@@ -384,17 +403,7 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       }
       _loadOrders();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Sale deleted successfully!'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: JoynColors.error,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-        );
+        ToastService.show('Sale deleted successfully!', success: true);
       }
     }
   }
@@ -537,9 +546,10 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                       child: OrderListHeader(
                         title: 'Sales',
                         subtitle: subtitle,
-                        onBack: Navigator.of(context).canPop()
-                            ? () => context.pop()
-                            : null,
+                        onBack: widget.onBack ??
+                            (Navigator.of(context).canPop()
+                                ? () => context.pop()
+                                : null),
                         onSort: _showSortSheet,
                         onFilterSettings: () =>
                             showOrderFilterSettings(context, _filters),

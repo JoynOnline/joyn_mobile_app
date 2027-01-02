@@ -1,12 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/file_upload_service.dart';
+import '../../../core/services/photo_picker.dart';
+import '../../../core/widgets/upload_message.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/utils/uuid_helper.dart';
 import '../../../core/widgets/joyn_button.dart';
@@ -15,6 +19,8 @@ import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
 import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import '../../../core/utils/EmailValidator.dart';
+import '../../../core/utils/mobile_number_utility.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 
 enum PartySaveMode { mainParty, oneTimeCustomer }
 
@@ -172,8 +178,6 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   final _gstNumberController = TextEditingController();
   final _placeOfSupplyController = TextEditingController();
 
-  final ImagePicker _imagePicker = ImagePicker();
-
   late PartySaveMode _saveMode = widget.initialSaveMode;
   PartyType _partyType = PartyType.customer;
   PriorityLevel _priorityLevel = PriorityLevel.medium;
@@ -183,6 +187,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   int _selectedDetailTab = 0;
 
   File? _photoFile;
+
+  /// Why the last picked photo was not used. Shown below the photo box.
+  String? _photoError;
   int? _selectedAvatarIndex;
 
   final List<String> _categories = ['Retail', 'Wholesale', 'Distributor'];
@@ -191,6 +198,7 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   String _selectedGstType = _kGstTypes.first;
   String? _selectedState;
   String? _emailError;
+  String? _contactNumberError;
   String? _partyNameError;
 
   bool get _isOneTimeCustomer => _saveMode == PartySaveMode.oneTimeCustomer;
@@ -382,12 +390,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   }
 
   void _addPartyThroughContacts() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Contacts picker not wired up yet'),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      'Contacts picker not wired up yet',
+      color: ToastService.info,
     );
   }
 
@@ -474,62 +479,54 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
     );
   }
 
+  Future<void> _usePhoto(String path) async {
+    if (!mounted) return;
+    setState(() => _photoError = null);
+    try {
+      await FileUploadService.checkImage(path);
+      if (!mounted) return;
+      final cropped = await _cropImage(path);
+      if (cropped == null) return;
+      final stored = await FileUploadService.storePhoto(cropped.path);
+      if (!mounted) return;
+      setState(() {
+        _photoFile = File(stored);
+        _selectedAvatarIndex = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _photoError = FileUploadService.reasonFor(e));
+    }
+  }
+
   Future<void> _pickImageFromCamera() async {
     try {
-      final XFile? image = await _imagePicker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: ImageSource.camera,
         imageQuality: 90,
         maxWidth: 1600,
       );
-      if (image == null) return;
-      final cropped = await _cropImage(image.path);
-      if (cropped != null && mounted) {
-        setState(() {
-          _photoFile = cropped;
-          _selectedAvatarIndex = null;
-        });
-      }
+      if (image != null) await _usePhoto(image.path);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open camera: $e'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        setState(() => _photoError = FileUploadService.reasonFor(e));
       }
     }
   }
 
   Future<void> _pickImageFromGallery() async {
     try {
-      final XFile? image = await _imagePicker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: ImageSource.gallery,
         imageQuality: 90,
         maxWidth: 1600,
       );
-      if (image == null) return;
-      final cropped = await _cropImage(image.path);
-      if (cropped != null && mounted) {
-        setState(() {
-          _photoFile = cropped;
-          _selectedAvatarIndex = null;
-        });
-      }
+      if (image != null) await _usePhoto(image.path);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open gallery: $e'),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        setState(() => _photoError = FileUploadService.reasonFor(e));
       }
     }
   }
@@ -1372,6 +1369,14 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       return;
     }
 
+    final phoneError = MobileNumberUtility.validate(_contactNumberController.text, required: true);
+    setState(() {
+      _contactNumberError = phoneError;
+    });
+    if (phoneError != null) {
+      return;
+    }
+
     final partyData = {
       'name': _partyNameController.text.trim(),
       'contactNumber': _contactNumberController.text.trim(),
@@ -1459,19 +1464,9 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _isEditMode
-              ? 'Party updated successfully!'
-              : (_isOneTimeCustomer
-                    ? 'Customer added for this bill!'
-                    : 'Party saved successfully!'),
-        ),
-        backgroundColor: JoynColors.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      _isEditMode ? 'Party updated successfully!' : (_isOneTimeCustomer ? 'Customer added for this bill!' : 'Party saved successfully!'),
+      success: true,
     );
 
     if (andNew) {
@@ -1654,6 +1649,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
       child: Column(
         children: [
           Center(child: _buildPhotoPicker()),
+          PhotoUploadMessage(
+            owner: FileOwner.party,
+            id: _existingPartyId,
+            error: _photoError,
+          ),
           const SizedBox(height: 20),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1719,12 +1719,18 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          _buildFormField(
+          JoynInternationalPhoneField(
             label: 'Contact Number',
-            hintText: 'Enter contact number',
             controller: _contactNumberController,
-            keyboardType: TextInputType.phone,
-            icon: Icons.call_outlined,
+            required: true,
+            errorText: _contactNumberError,
+            onChanged: (value) {
+              if (_contactNumberError != null) {
+                setState(() {
+                  _contactNumberError = MobileNumberUtility.validate(value, required: true);
+                });
+              }
+            },
           ),
           const SizedBox(height: 16),
           _buildFormField(
@@ -2249,11 +2255,10 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                   _partyNameController.text = res['tradeName'].toString();
                 }
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Address & State auto-filled from GSTIN!'),
-                      duration: Duration(seconds: 2),
-                    ),
+                  ToastService.show(
+                    'Address & State auto-filled from GSTIN!',
+                    success: true,
+                    duration: const Duration(seconds: 2),
                   );
                 }
               }

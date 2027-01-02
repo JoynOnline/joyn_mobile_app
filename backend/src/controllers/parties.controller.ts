@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { getDbPool } from '../db/connection.js';
 import { toDeterministicUuid } from '../utils/common.utils.js';
+import { photoListColumns } from '../utils/file.utils.js';
 
 export async function getPartiesHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
@@ -18,7 +19,10 @@ export async function getPartiesHandler(req: FastifyRequest, reply: FastifyReply
     }
 
     let query = `
-      SELECT DISTINCT ON (LOWER(TRIM(name))) *
+      SELECT DISTINCT ON (LOWER(TRIM(name)))
+        id, business_id, name, category, contact_number, email, address, city, opening_balance,
+        balance_type, credit_limit, party_type, priority_level, avatar_index, party_number, party_code,
+        created_at, ${photoListColumns()}
       FROM parties
       WHERE 1=1
     `;
@@ -59,6 +63,7 @@ export async function getPartiesHandler(req: FastifyRequest, reply: FastifyReply
       priorityLevel: p.priority_level || 'medium',
       avatarIndex: p.avatar_index || 0,
       photoPath: p.photo_url || '',
+      photoVersion: p.photo_version || '',
       partyNumber: p.party_number,
       partyCode: p.party_code || (p.party_number ? `PRT-${p.party_number}` : null),
       createdAt: p.created_at

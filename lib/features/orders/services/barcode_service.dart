@@ -1,4 +1,14 @@
+<<<<<<< HEAD
 import 'package:flutter/foundation.dart';
+=======
+import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
+import 'package:flutter/services.dart';
+import '../../../core/theme/joyn_typography.dart';
+import '../../Inventory/presentation/scan_code_screen.dart';
+import '../models/sales_models.dart';
+import '../data/sales_repository.dart';
+>>>>>>> MERGE_HEAD
 
 import '../../../core/services/api_service.dart';
 import '../data/sales_repository.dart';
@@ -28,6 +38,7 @@ class BarcodeService {
     final local = matchItem([...known, ...saved], code);
     if (local != null) return (item: local, problem: '');
 
+<<<<<<< HEAD
     final reply = await ApiService.searchBarcode(code);
     final found = reply['item'];
     if (reply['success'] == true && found is Map) {
@@ -46,6 +57,11 @@ class BarcodeService {
           : '"$code" is not on this phone, and the cloud could not be '
               'checked. Check your internet and try again.',
     );
+=======
+  // Show message if item not found
+  void showItemNotFound(BuildContext context, String barcode) {
+    ToastService.show('No item found for barcode "$barcode"');
+>>>>>>> MERGE_HEAD
   }
 
   /// An item's own code wins over its item number or name, which people type

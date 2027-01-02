@@ -4,6 +4,7 @@ import 'dart:typed_data';
 // ignore: depend_on_referenced_packages
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -625,14 +626,9 @@ class ReportExportService {
         }
       } else {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Downloaded: ${savedFile?.path ?? fileName}'),
-              backgroundColor: JoynColors.success,
-              behavior: SnackBarBehavior.floating,
-              margin: const EdgeInsets.all(16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
+          ToastService.show(
+            'Downloaded: ${savedFile?.path ?? fileName}',
+            success: true,
           );
         }
         if (format == ReportExportFormat.pdf) {
@@ -1029,15 +1025,7 @@ class ReportExportService {
   }
 
   static void _showError(BuildContext context, String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: JoynColors.error,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
+    ToastService.show(msg);
   }
 
   static String _formatDateTime(DateTime dt) {

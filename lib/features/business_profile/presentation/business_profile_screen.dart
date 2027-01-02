@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:joyn/core/services/toast_service.dart';
+import 'package:joyn/core/services/file_upload_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,8 +17,11 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/photo_picker.dart';
 import '../../../core/services/local_storage_service.dart';
+import '../../../core/utils/mobile_number_utility.dart';
 import '../../../core/widgets/joyn_button.dart';
+import '../../../core/widgets/joyn_international_phone_field.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../team_management/data/role_repository.dart';
 import '../../team_management/data/team_member_repository.dart';
@@ -119,6 +124,8 @@ class _BusinessProfileScreenState
 
   String? _logoImagePath;
   String? _signatureImagePath;
+  bool _uploadingImage = false;
+  StreamSubscription<String>? _photoChanges;
 
   bool _showGstOnCard = false;
   bool _showBusinessTypeOnCard = false;
@@ -129,6 +136,7 @@ class _BusinessProfileScreenState
   late TextEditingController _gstController;
   late TextEditingController _phone1Controller;
   late TextEditingController _phone2Controller;
+  String? _phone1Error;
   late TextEditingController _emailController;
   late TextEditingController _websiteController;
   late TextEditingController _addressController;
@@ -455,6 +463,9 @@ class _BusinessProfileScreenState
     _showUpiQr = state.showUpiQr;
 
     _loadTeamData();
+    _photoChanges = FileUploadService.changes
+        .where((owner) => owner == FileOwner.member)
+        .listen((_) => _loadTeamData());
     WidgetsBinding.instance.addPostFrameCallback((_) => _refreshProfileFromBackend());
   }
 
@@ -545,13 +556,10 @@ class _BusinessProfileScreenState
         });
 
         if (tradeName.isNotEmpty || legalName.isNotEmpty || address.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('GST details auto-filled from GSTIN!'),
-              backgroundColor: Colors.green,
-              behavior: SnackBarBehavior.floating,
-              duration: Duration(seconds: 2),
-            ),
+          ToastService.show(
+            'GST details auto-filled from GSTIN!',
+            success: true,
+            duration: const Duration(seconds: 2),
           );
         }
       }
@@ -566,6 +574,7 @@ class _BusinessProfileScreenState
     _gstController.removeListener(_onGstChanged);
     _cardPageController.dispose();
     _businessNameController.dispose();
+    _photoChanges?.cancel();
     _ownerNameController.dispose();
     _gstController.dispose();
     _phone1Controller.dispose();
@@ -765,70 +774,84 @@ class _BusinessProfileScreenState
     );
   }
 
+  /// Shows the image at once, then uploads it and says how that went.
+  Future<void> _uploadBusinessImage(String name, String path) async {
+    final auth = ref.read(authProvider.notifier);
+    final isLogo = name == 'Logo';
+    void show(String? p) => setState(
+      () => isLogo ? _logoImagePath = p : _signatureImagePath = p,
+    );
+
+    final previous = isLogo ? _logoImagePath : _signatureImagePath;
+    show(path);
+    setState(() => _uploadingImage = true);
+    try {
+      final result = isLogo
+          ? await auth.uploadLogoToBackend(path)
+          : await auth.uploadSignatureToBackend(path);
+      if (!mounted) return;
+      final s = ref.read(authProvider);
+      show(isLogo ? s.logoImagePath : s.signatureImagePath);
+      // The upload service explains a refusal itself.
+      if (result == UploadResult.done) {
+        ToastService.show('$name saved', success: true);
+      } else if (result == UploadResult.waiting) {
+        ToastService.show(
+          '$name saved on this phone. It will upload when the server can be reached.',
+          color: ToastService.info,
+        );
+      }
+    } on UploadException catch (e) {
+      if (mounted) show(previous);
+      ToastService.show(e.message);
+    } finally {
+      if (mounted) setState(() => _uploadingImage = false);
+    }
+  }
+
+  /// [name] is 'Logo' or 'Signature'.
+  Future<void> _cropBusinessImage(String name, String path) async {
+    if (!mounted) return;
+    final croppedPath = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          ImageCropDialog(imagePath: path, title: 'Crop & Adjust $name'),
+    );
+    if (croppedPath != null && mounted) {
+      await _uploadBusinessImage(name, croppedPath);
+    }
+  }
+
   Future<void> _pickLogo(ImageSource source) async {
     try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: source,
         imageQuality: 90,
         maxWidth: 2000,
         maxHeight: 2000,
       );
 
-      if (image == null || !mounted) return;
-
-      final String? croppedPath = await showDialog<String>(
-        context: context,
-        builder: (context) => ImageCropDialog(
-          imagePath: image.path,
-          title: 'Crop & Adjust Logo',
-        ),
-      );
-
-      if (croppedPath != null && mounted) {
-        setState(() => _logoImagePath = croppedPath);
-        await ref.read(authProvider.notifier).uploadLogoToBackend(croppedPath);
-      }
+      if (image != null) await _cropBusinessImage('Logo', image.path);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            source == ImageSource.camera
-                ? 'Unable to open camera.'
-                : 'Unable to open gallery.',
-          ),
-          backgroundColor: JoynColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
+      ToastService.show(
+        source == ImageSource.camera ? 'Unable to open camera.' : 'Unable to open gallery.',
       );
     }
   }
 
   Future<void> _uploadSignatureFromGallery() async {
     try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
+      final XFile? image = await PhotoPicker.pickImage(
+        context,
         source: ImageSource.gallery,
         imageQuality: 90,
         maxWidth: 2000,
         maxHeight: 2000,
       );
 
-      if (image != null && mounted) {
-        final croppedPath = await showDialog<String>(
-          context: context,
-          builder: (context) => ImageCropDialog(
-            imagePath: image.path,
-            title: 'Crop & Adjust Signature',
-          ),
-        );
-
-        if (croppedPath != null) {
-          setState(() => _signatureImagePath = croppedPath);
-          await ref.read(authProvider.notifier).uploadSignatureToBackend(croppedPath);
-        }
-      }
+      if (image != null) await _cropBusinessImage('Signature', image.path);
     } catch (_) {}
   }
 
@@ -856,14 +879,10 @@ class _BusinessProfileScreenState
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Digital Business Card ready to share!'),
-          backgroundColor: const Color(0xFF0284C7),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
+      ToastService.show(
+        'Digital Business Card ready to share!',
+        success: true,
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -877,8 +896,7 @@ class _BusinessProfileScreenState
 
     if (result != null) {
       if (result is String) {
-        setState(() => _signatureImagePath = result);
-        await ref.read(authProvider.notifier).uploadSignatureToBackend(result);
+        await _uploadBusinessImage('Signature', result);
       } else {
         ref.read(authProvider.notifier).toggleSignature(true);
       }
@@ -886,6 +904,20 @@ class _BusinessProfileScreenState
   }
 
   Future<void> _saveProfile() async {
+    final phone1Error = MobileNumberUtility.validate(_phone1Controller.text, required: true);
+    setState(() {
+      _phone1Error = phone1Error;
+    });
+    if (phone1Error != null) {
+      return;
+    }
+    final phone2Error = MobileNumberUtility.validate(_phone2Controller.text);
+    if (phone2Error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(phone2Error)),
+      );
+      return;
+    }
     await ref.read(authProvider.notifier).saveFullBusinessProfile(
       businessName: _businessNameController.text.trim(),
       ownerName: _ownerNameController.text.trim(),
@@ -924,25 +956,25 @@ class _BusinessProfileScreenState
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Business Profile saved successfully!'),
-        backgroundColor: JoynColors.primary,
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+    ToastService.show(
+      'Business Profile saved successfully!',
+      success: true,
+      duration: const Duration(seconds: 2),
     );
 
     context.pop();
   }
 
 
-  Future<void> _addOrEditTeamMember({TeamMemberModel? existing}) async {
+  Future<void> _addOrEditTeamMember({
+    TeamMemberModel? existing,
+  }) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) =>
-          AddTeamMemberDialog(roles: _roles, existingMember: existing),
+      builder: (context) => AddTeamMemberDialog(
+        roles: _roles,
+        existingMember: existing,
+      ),
     );
 
     if (result != null) {
@@ -977,13 +1009,10 @@ class _BusinessProfileScreenState
         final msg = isSent
             ? 'Team member added & WhatsApp invite sent successfully!'
             : 'Team member added, but WhatsApp invite failed: ${whatsappResult?['message'] ?? 'Template pending/error'}';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(msg),
-            backgroundColor: isSent ? JoynColors.success : Colors.orange.shade800,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 4),
-          ),
+        ToastService.show(
+          msg,
+          success: isSent,
+          duration: const Duration(seconds: 4),
         );
       }
     }
@@ -1446,10 +1475,19 @@ class _BusinessProfileScreenState
                       ),
                     ],
                   ),
-                  child: _logoImagePath != null
+                  child: _uploadingImage
+                      ? const Padding(
+                    padding: EdgeInsets.all(11),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                      : _logoImagePath != null
                       ? ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.file(File(_logoImagePath!), fit: BoxFit.cover),
+                    child: Image.file(
+                      File(_logoImagePath!),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(Icons.storefront_outlined, size: 18),
+                    ),
                   )
                       : Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1722,31 +1760,31 @@ class _BusinessProfileScreenState
           onChanged: (val) => setState(() => _showBusinessTypeOnCard = val),
         ),
         const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _buildDropdownField(
-                label: 'Business Category',
-                value: _selectedCategory,
-                items: _categories,
-                icon: Icons.category_outlined,
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedCategory = val);
-                },
+        LayoutBuilder(
+          builder: (context, constraints) => _buildDropdownField(
+            label: 'Business Category',
+            value: _selectedCategory,
+            items: _categories,
+            menuWidth: constraints.maxWidth,
+            icon: Icons.category_outlined,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline, size: 22),
+                color: JoynColors.primary,
+                tooltip: 'Add Category',
+                onPressed: _showAddCategoryDialog,
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.add_circle_outline, color: JoynColors.primary, size: 26),
-              tooltip: 'Add Category',
-              onPressed: _showAddCategoryDialog,
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 24),
-              tooltip: 'Delete Selected Category',
-              onPressed: _deleteSelectedCategory,
-            ),
-          ],
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 22),
+                color: Colors.red,
+                tooltip: 'Delete Selected Category',
+                onPressed: _deleteSelectedCategory,
+              ),
+            ],
+            onChanged: (val) {
+              if (val != null) setState(() => _selectedCategory = val);
+            },
+          ),
         ),
         const SizedBox(height: 8),
         _buildShowOnCardToggle(
@@ -1761,20 +1799,24 @@ class _BusinessProfileScreenState
   Widget _buildContactCard() {
     return _buildFormCard(
       children: [
-        _buildFormField(
-          label: 'Phone Number 1 *',
-          hintText: 'Enter phone number',
+        JoynInternationalPhoneField(
+          label: 'Phone Number 1',
           controller: _phone1Controller,
-          keyboardType: TextInputType.phone,
-          icon: Icons.phone_outlined,
+          required: true,
+          errorText: _phone1Error,
+          onChanged: (value) {
+            if (_phone1Error != null) {
+              setState(() {
+                _phone1Error = MobileNumberUtility.validate(value, required: true);
+              });
+            }
+          },
         ),
         const SizedBox(height: 14),
-        _buildFormField(
+        JoynInternationalPhoneField(
           label: 'Phone Number 2',
           hintText: 'Enter secondary number',
           controller: _phone2Controller,
-          keyboardType: TextInputType.phone,
-          icon: Icons.phone_outlined,
         ),
         const SizedBox(height: 14),
         _buildFormField(
@@ -2308,7 +2350,7 @@ class _BusinessProfileScreenState
       return buildPresetAvatarWidget(preset, iconSize: 20, emojiSize: 24);
     }
 
-    if (path != null && path.isNotEmpty) {
+    if (path != null && path.isNotEmpty && File(path).existsSync()) {
       return Image.file(File(path), fit: BoxFit.cover);
     }
 
@@ -2456,18 +2498,26 @@ class _BusinessProfileScreenState
     required List<String> items,
     required ValueChanged<String?> onChanged,
     IconData? icon,
+    double? menuWidth,
+    List<Widget> actions = const [],
   }) {
+    final fieldLabel = Text(
+      label,
+      style: JoynTypography.bodyMedium.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: JoynColors.secondaryText,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: JoynTypography.bodyMedium.copyWith(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: JoynColors.secondaryText,
+        if (actions.isEmpty)
+          fieldLabel
+        else
+          Row(
+            children: [Expanded(child: fieldLabel), ...actions],
           ),
-        ),
         const SizedBox(height: 6),
         Container(
           height: 54,
@@ -2494,8 +2544,28 @@ class _BusinessProfileScreenState
               Expanded(
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: items.contains(value) ? value : items.first,
+                    value: items.contains(value)
+                        ? value
+                        : (items.isEmpty ? null : items.first),
                     isExpanded: true,
+                    menuWidth: menuWidth,
+                    menuMaxHeight: menuWidth == null ? null : 360,
+                    itemHeight: menuWidth == null ? kMinInteractiveDimension : null,
+                    selectedItemBuilder: menuWidth == null
+                        ? null
+                        : (context) => items.map((item) {
+                            return Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Tooltip(
+                                message: item,
+                                child: Text(
+                                  item,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            );
+                          }).toList(),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded, color: JoynColors.primary, size: 20),
                     style: JoynTypography.bodyLarge.copyWith(fontSize: 15, color: JoynColors.primary, fontWeight: FontWeight.w600),
                     borderRadius: BorderRadius.circular(16),
@@ -2504,7 +2574,15 @@ class _BusinessProfileScreenState
                       onChanged(val);
                     },
                     items: items.map((String item) {
-                      return DropdownMenuItem<String>(value: item, child: Text(item));
+                      return DropdownMenuItem<String>(
+                        value: item,
+                        child: menuWidth == null
+                            ? Text(item)
+                            : Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: Text(item),
+                              ),
+                      );
                     }).toList(),
                   ),
                 ),
@@ -3054,8 +3132,10 @@ class _BusinessProfileScreenState
       _categories.remove(_selectedCategory);
       _selectedCategory = _categories.first;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Category deleted'), duration: Duration(seconds: 1)),
+    ToastService.show(
+      'Category deleted',
+      success: true,
+      duration: const Duration(seconds: 1),
     );
   }
 
@@ -3199,12 +3279,9 @@ class _BusinessProfileScreenState
         },
         onSuccess: () {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('"$businessName" deleted permanently.'),
-              backgroundColor: JoynColors.success,
-              behavior: SnackBarBehavior.floating,
-            ),
+          ToastService.show(
+            '"$businessName" deleted permanently.',
+            success: true,
           );
           context.go('/company-selection');
         },
