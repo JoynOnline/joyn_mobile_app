@@ -23,9 +23,11 @@ class MainActivity : FlutterActivity() {
     private var smsMethodChannel: MethodChannel? = null
     private var smsReceiver: BroadcastReceiver? = null
     private var isConsentPending = false
+    private var printer: PrinterChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        printer = PrinterChannel(this, flutterEngine.dartExecutor.binaryMessenger)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
@@ -42,38 +44,6 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("LAUNCH_FAILED", e.message, null)
-                    }
-                } else if (call.method == "openAppOrStore") {
-                    val packageName = call.argument<String>("packageName") ?: ""
-                    val playStoreUrl = call.argument<String>("playStoreUrl") ?: ""
-                    if (packageName.isBlank()) {
-                        result.error("INVALID_PACKAGE", "Package name cannot be empty", null)
-                        return@setMethodCallHandler
-                    }
-                    try {
-                        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-                        if (launchIntent != null) {
-                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(launchIntent)
-                            result.success(true)
-                        } else {
-                            try {
-                                val marketIntent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("market://details?id=$packageName")
-                                )
-                                marketIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                startActivity(marketIntent)
-                                result.success(true)
-                            } catch (_: Exception) {
-                                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(playStoreUrl))
-                                webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                startActivity(webIntent)
-                                result.success(true)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        result.error("OPEN_APP_FAILED", e.message, null)
                     }
                 } else {
                     result.notImplemented()
@@ -94,6 +64,21 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        printer?.dispose()
+        printer = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PrinterChannel.PERMISSION_REQUEST) printer?.onPermissionAnswer()
     }
 
     private fun startSmsUserConsent() {
@@ -159,6 +144,7 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PrinterChannel.ENABLE_REQUEST) printer?.onEnableAnswer()
         if (requestCode == smsConsentRequestCode) {
             isConsentPending = false
             if (resultCode == Activity.RESULT_OK && data != null) {

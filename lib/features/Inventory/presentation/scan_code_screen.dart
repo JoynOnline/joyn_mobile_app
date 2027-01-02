@@ -77,6 +77,8 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> with WidgetsBindingObse
           BarcodeFormat.ean8,
           BarcodeFormat.upcA,
           BarcodeFormat.upcE,
+          BarcodeFormat.itf14,
+          BarcodeFormat.codabar,
         ],
         detectionSpeed: DetectionSpeed.noDuplicates,
         facing: CameraFacing.back,

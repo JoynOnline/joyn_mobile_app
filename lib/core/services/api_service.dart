@@ -672,7 +672,11 @@ class ApiService {
           )
           .timeout(const Duration(seconds: 8));
 
-      return jsonDecode(response.body);
+      // The status tells "no such item" apart from a search that failed.
+      return {
+        ...jsonDecode(response.body) as Map<String, dynamic>,
+        'statusCode': response.statusCode,
+      };
     } catch (e) {
       return {'success': false, 'message': 'Barcode search timed out.'};
     }

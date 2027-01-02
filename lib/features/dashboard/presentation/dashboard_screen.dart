@@ -13,9 +13,7 @@ import '../../../core/theme/joyn_typography.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'business_setup_bottom_sheet.dart';
 import 'package:joyn/core/widgets/joyn_logout_dialog.dart';
-import 'package:joyn/features/barcode/flashlabel/screens/new_label_screen.dart';
-import 'package:joyn/features/barcode/presentation/newlable_screen.dart';
-import 'package:joyn/features/barcode/presentation/label_editor_screen.dart';
+import 'package:joyn/features/label_printing/presentation/label_print_screen.dart';
 import 'package:joyn/features/reports/Presentation/overview_screen.dart';
 import 'package:joyn/features/reports/Presentation/reports_screen.dart';
 import '../../../core/services/sync_service.dart';
@@ -1012,23 +1010,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Future<void> _openFlashLabelPro() async {
-    const channel = MethodChannel('com.joynonline.app/launcher');
-    const pkg = 'com.flashlabel.flashlabelpro';
-    const storeUrl =
-        'https://play.google.com/store/apps/details?id=com.flashlabel.flashlabelpro';
-    try {
-      await channel.invokeMethod('openAppOrStore', {
-        'packageName': pkg,
-        'playStoreUrl': storeUrl,
-      });
-    } catch (_) {
-      if (mounted) {
-        _showSnack('Unable to open FlashLabel Pro.', isError: true);
-      }
-    }
-  }
-
   Widget _buildBarcodeCard({bool isEnabled = true, String userRole = 'Staff'}) {
     return GestureDetector(
       onTap: () {
@@ -1037,12 +1018,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           _showSnack('Access Restricted: Role ($userRole) does not have permission for Barcodes/Inventory.', isError: true);
           return;
         }
-        // Commented out internal label size & editor screens; redirecting to FlashLabel Pro app / Play Store
-        // Navigator.push(
-        //   context,
-        //   MaterialPageRoute(builder: (_) => const NewLabelScreen()),
-        // );
-        _openFlashLabelPro();
+        openLabelPrinting(context);
       },
       child: Container(
         width: double.infinity,
@@ -1109,7 +1085,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(height: 2),
             Text(
-              isEnabled ? 'Generate new barcodes / QR codes' : 'Access restricted by firm owner',
+              isEnabled ? 'Print barcode / QR labels' : 'Access restricted by firm owner',
               style: const TextStyle(
                 color: Colors.white70,
                 fontSize: 11,

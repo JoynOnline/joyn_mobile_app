@@ -12,6 +12,7 @@ import '../../../core/utils/uuid_helper.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../models/sales_models.dart';
+import '../services/barcode_service.dart';
 import '../data/sales_repository.dart';
 import 'widgets/add_order_item_dialog.dart';
 import '../../Inventory/presentation/add_new_party_screen.dart';
@@ -663,59 +664,9 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
         MaterialPageRoute(builder: (_) => const ScanCodeScreen()));
     if (barcode == null || barcode.isEmpty || !mounted) return;
 
-    final cleanScanned = barcode.trim().toLowerCase();
-    bool _matches(InventoryItemModel item) {
-      if (item.barcode.trim().toLowerCase() == cleanScanned) return true;
-      if ((item.itemCode ?? '').trim().toLowerCase() == cleanScanned) return true;
-      if (item.itemNumber != null && item.itemNumber.toString() == cleanScanned) return true;
-      if (item.name.trim().toLowerCase() == cleanScanned) return true;
-      return false;
-    }
-
-    InventoryItemModel? foundItem;
-    for (final item in _savedItems) {
-      if (_matches(item)) {
-        foundItem = item;
-        break;
-      }
-    }
-
-    if (foundItem == null) {
-      try {
-        final allDbItems = await _salesRepository.getItems();
-        for (final item in allDbItems) {
-          if (_matches(item)) {
-            foundItem = item;
-            break;
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (foundItem == null) {
-      try {
-        final cloudItem = await ApiService.searchBarcode(barcode);
-        if (cloudItem != null) {
-          foundItem = InventoryItemModel(
-            id: cloudItem['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
-            name: cloudItem['name']?.toString() ?? '',
-            barcode: cloudItem['barcode']?.toString() ?? barcode,
-            sellingPrice: (cloudItem['sale_price'] as num?)?.toDouble() ??
-                (cloudItem['sellingPrice'] as num?)?.toDouble() ??
-                0.0,
-            purchasePrice: (cloudItem['purchase_price'] as num?)?.toDouble() ??
-                (cloudItem['purchasePrice'] as num?)?.toDouble() ??
-                0.0,
-            stock: (cloudItem['current_stock'] as num?)?.toInt() ??
-                (cloudItem['stock'] as num?)?.toInt() ??
-                0,
-            unit: cloudItem['unit']?.toString() ?? 'Pcs',
-            category: cloudItem['category']?.toString() ?? '',
-            createdAt: DateTime.now(),
-          );
-        }
-      } catch (_) {}
-    }
+    final (item: foundItem, :problem) =
+        await BarcodeService().find(barcode, known: _savedItems);
+    if (!mounted) return;
 
     if (foundItem != null) {
       final newItem = OrderItemModel(
@@ -751,7 +702,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('No item found with barcode "$barcode"'),
+            content: Text(problem),
             behavior: SnackBarBehavior.floating,
             backgroundColor: JoynColors.error,
             duration: const Duration(seconds: 3),

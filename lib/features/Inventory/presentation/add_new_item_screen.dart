@@ -1,5 +1,3 @@
-import '../../barcode/flashlabel/models/label_model.dart';
-import '../../barcode/flashlabel/screens/freestyle_editor_screen.dart';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -19,6 +17,8 @@ import '../../../core/utils/uuid_helper.dart';
 import '../../../core/widgets/joyn_button.dart';
 import '../../orders/data/sales_repository.dart';
 import '../../orders/models/sales_models.dart';
+import '../../label_printing/label/label_content.dart';
+import '../../label_printing/presentation/label_print_screen.dart';
 import 'scan_code_screen.dart';
 import '../../business_profile/presentation/widgets/image_crop_dialog.dart';
 
@@ -1125,10 +1125,14 @@ class AddNewItemScreen extends StatefulWidget {
     super.key,
     this.existingItem,
     this.returnItemMap = false,
+    this.initialCode = '',
   });
 
   final InventoryItemModel? existingItem;
   final bool returnItemMap;
+
+  /// A scanned code that no item has yet, for a new item.
+  final String initialCode;
 
   @override
   State<AddNewItemScreen> createState() => _AddNewItemScreenState();
@@ -1183,7 +1187,6 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
   BarcodeQtyMode _barcodeQtyMode = BarcodeQtyMode.same;
 
   final _barcodeController = TextEditingController();
-  final _qrValueController = TextEditingController();
 
   final List<String> _generatedCodes = [];
   final PageController _codePageController = PageController();
@@ -1205,6 +1208,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     _sellingPriceController.addListener(_onPriceChanged);
     _qtyController.addListener(_onQtyChanged);
     _itemNameController.addListener(_onPriceChanged);
+    _barcodeController.text = widget.initialCode;
 
     _loadCategoriesAndLocations();
   }
@@ -1335,7 +1339,6 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     _buyingPriceController.dispose();
     _sellingPriceController.dispose();
     _barcodeController.dispose();
-    _qrValueController.dispose();
     _codePageController.dispose();
     super.dispose();
   }
@@ -1435,12 +1438,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
   void _regenerateCode() {
     HapticFeedback.lightImpact();
     setState(() {
-      final code = _generateCode();
-      if (_barcodeTab == BarcodeTab.barcode) {
-        _barcodeController.text = code;
-      } else {
-        _qrValueController.text = code;
-      }
+      _barcodeController.text = _generateCode();
     });
   }
 
@@ -1449,13 +1447,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       context,
     ).push<String>(MaterialPageRoute(builder: (_) => const ScanCodeScreen()));
     if (result != null && result.isNotEmpty) {
-      setState(() {
-        if (_barcodeTab == BarcodeTab.barcode) {
-          _barcodeController.text = result;
-        } else {
-          _qrValueController.text = result;
-        }
-      });
+      setState(() => _barcodeController.text = result);
     }
   }
 
@@ -2585,6 +2577,24 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       return;
     }
 
+    // The cloud keeps at most 100 characters and would refuse the whole item.
+    if (_barcodeController.text.trim().length > 100) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text(
+            'The barcode or QR code is too long. Use up to 100 characters.',
+          ),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: JoynColors.error,
+          margin: const EdgeInsets.all(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
 
     try {
@@ -2621,21 +2631,6 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
         itemNumber: widget.existingItem?.itemNumber,
         itemCode: widget.existingItem?.itemCode,
       );
-
-      if (widget.returnItemMap) {
-        Navigator.of(context).pop({
-          'name': item.name,
-          'category': item.category,
-          'unit': item.unit,
-          'buyingPrice': item.purchasePrice,
-          'sellingPrice': item.sellingPrice,
-          'barcode': item.barcode,
-          'qty': item.qty,
-          'taxRatePercent': item.taxRatePercent,
-          'hsnSac': item.hsnSac,
-        });
-        return;
-      }
 
       debugPrint('Saving item: ${item.toDb()}');
       debugPrint('Is Edit Mode: $_isEditMode');
@@ -4256,7 +4251,9 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
   // =====================================================================
   Widget _buildBarcodeCard() {
     final isQr = _barcodeTab == BarcodeTab.qrCode;
-    final controller = isQr ? _qrValueController : _barcodeController;
+    // An item has one code. The tabs only choose how it is drawn, so whatever
+    // is typed or scanned on either tab gets saved.
+    final controller = _barcodeController;
     final isDifferentMode = _barcodeQtyMode == BarcodeQtyMode.different;
     final qty = int.tryParse(_qtyController.text.trim()) ?? 0;
 
@@ -4594,8 +4591,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: _GradientButton(
-                  onPressed: () =>
-                      _openBarcodePrinter(_barcodeController.text.trim()),
+                  onPressed: _openBarcodePrinter,
                   icon: Icons.print_rounded,
                   label: 'Print Label',
                   color: JoynColors.primary,
@@ -5290,73 +5286,19 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     );
   }
 
-  void _openBarcodePrinter(String code) {
-    final itemName = _itemNameController.text.trim().isNotEmpty
-        ? _itemNameController.text.trim()
-        : 'Item';
-    final price = _sellingPriceController.text.trim().isNotEmpty
-        ? 'Rs. ${_sellingPriceController.text.trim()}'
-        : '';
-    final bcValue = code.isNotEmpty
-        ? code
-        : (_barcodeController.text.trim().isNotEmpty
-              ? _barcodeController.text.trim()
-              : 'ITEM-001');
-
-    final template = LabelTemplate(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: itemName,
-      sizeSubtitle: '50x30mm',
-      category: 'Items',
-      subcategory: 'Custom',
-      size: const LabelSize(name: '50x30mm', widthMm: 50, heightMm: 30),
-      shape: LabelShape.rectangle,
-      elements: [
-        LabelElement(
-          id: '1',
-          type: ElementType.text,
-          text: itemName,
-          x: 10,
-          y: 4,
-          width: 170,
-          height: 18,
-          fontSize: 12,
-          isBold: true,
-        ),
-        if (price.isNotEmpty)
-          LabelElement(
-            id: '2',
-            type: ElementType.text,
-            text: price,
-            x: 10,
-            y: 22,
-            width: 170,
-            height: 16,
-            fontSize: 10,
-            isBold: true,
-          ),
-        LabelElement(
-          id: '3',
-          type: ElementType.barcode,
-          barcodeData: bcValue,
-          barcodeEncoding: 'CODE128',
-          showBarcodeText: true,
-          x: 10,
-          y: price.isNotEmpty ? 40 : 25,
-          width: 170,
-          height: 45,
-        ),
-      ],
-    );
-
-    Navigator.push(
+  void _openBarcodePrinter() {
+    final price = double.tryParse(_sellingPriceController.text.trim()) ?? 0;
+    openLabelPrinting(
       context,
-      MaterialPageRoute(
-        builder: (_) => FreestyleEditorScreen(
-          initialTemplate: template,
-          customLabelName: itemName,
-        ),
-      ),
+      code: _barcodeController.text.trim(),
+      heading: [
+        _itemNameController.text.trim(),
+        if (price > 0)
+          'Rs. ${price.toStringAsFixed(price == price.roundToDouble() ? 0 : 2)}',
+      ].join('\n'),
+      type: _barcodeTab == BarcodeTab.qrCode
+          ? CodeType.qrCode
+          : CodeType.barcode,
     );
   }
 }
