@@ -8,6 +8,7 @@ import '../../../../core/theme/joyn_typography.dart';
 import '../../../../core/constants/tax_rates.dart';
 import '../../models/sales_models.dart';
 import '../../data/sales_repository.dart';
+import '../../services/barcode_service.dart';
 import '../../../Inventory/presentation/scan_code_screen.dart';
 import '../../../Inventory/presentation/add_new_item_screen.dart';
 
@@ -425,11 +426,12 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
     _nameFocusNode.unfocus();
   }
 
-  Future<void> _openAddNewItemScreen() async {
+  Future<void> _openAddNewItemScreen([String code = '']) async {
     _nameFocusNode.unfocus();
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
-        builder: (_) => const AddNewItemScreen(returnItemMap: true),
+        builder: (_) =>
+            AddNewItemScreen(returnItemMap: true, initialCode: code),
       ),
     );
     if (result == null || !mounted) return;
@@ -506,25 +508,17 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-    SavedItemOption? match;
-    for (final item in _savedItems) {
-      if (item.barcode.isNotEmpty && item.barcode == scannedCode) {
-        match = item;
-        break;
-      }
-    }
-
+    // Items just made in this dialog may only be in this list.
+    var match = _savedItems
+        .where((item) => BarcodeService.sameCode(item.barcode, scannedCode))
+        .firstOrNull;
+    var problem = '';
     if (match == null) {
-      try {
-        final dbItems = await _salesRepository.getItems();
-        for (final item in dbItems) {
-          if (item.barcode.isNotEmpty && item.barcode == scannedCode) {
-            match = SavedItemOption.fromInventoryItem(item);
-            break;
-          }
-        }
-      } catch (e) {
-        debugPrint('Error searching item: $e');
+      final found = await BarcodeService().find(scannedCode);
+      if (!mounted) return;
+      problem = found.problem;
+      if (found.item case final item?) {
+        match = SavedItemOption.fromInventoryItem(item);
       }
     }
 
@@ -539,13 +533,13 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
       );
     } else {
       ToastService.show(
-        'No item found for code "$scannedCode"',
+        problem,
         duration: const Duration(seconds: 3),
         action: SnackBarAction(
-            label: 'ADD ITEM',
-            textColor: Colors.white,
-            onPressed: _openAddNewItemScreen,
-          ),
+          label: 'ADD ITEM',
+          textColor: Colors.white,
+          onPressed: () => _openAddNewItemScreen(scannedCode),
+        ),
       );
     }
   }

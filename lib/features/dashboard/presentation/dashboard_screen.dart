@@ -16,9 +16,7 @@ import '../../auth/providers/auth_provider.dart';
 import 'business_setup_bottom_sheet.dart';
 import 'widgets/brush_highlight_name.dart';
 import 'package:joyn/core/widgets/joyn_logout_dialog.dart';
-import 'package:joyn/features/barcode/flashlabel/screens/new_label_screen.dart';
-import 'package:joyn/features/barcode/presentation/newlable_screen.dart';
-import 'package:joyn/features/barcode/presentation/label_editor_screen.dart';
+import 'package:joyn/features/label_printing/presentation/label_print_screen.dart';
 import 'package:joyn/features/reports/Presentation/overview_screen.dart';
 import 'package:joyn/features/reports/Presentation/reports_screen.dart';
 import '../../../core/services/sync_service.dart';
@@ -1141,12 +1139,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               _buildWideActionCard(
                 icon: Icons.qr_code_2_rounded,
                 title: 'Barcode',
-                subtitle: 'Generate barcodes & QR codes',
+                subtitle: 'Print barcode & QR labels',
                 background: const Color(0xFF2159D8),
                 iconBackground: const Color(0xFF4B7BE3),
                 isEnabled: permissions.accessInventory,
                 disabledReason: 'Role ($userRole) has no Barcode access',
-                onTap: _openFlashLabelPro,
+                onTap: () => openLabelPrinting(context),
               ),
             ]),
             const SizedBox(height: 10),
@@ -1223,23 +1221,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _openFlashLabelPro() async {
-    const channel = MethodChannel('com.joynonline.app/launcher');
-    const pkg = 'com.flashlabel.flashlabelpro';
-    const storeUrl =
-        'https://play.google.com/store/apps/details?id=com.flashlabel.flashlabelpro';
-    try {
-      await channel.invokeMethod('openAppOrStore', {
-        'packageName': pkg,
-        'playStoreUrl': storeUrl,
-      });
-    } catch (_) {
-      if (mounted) {
-        _showSnack('Unable to open FlashLabel Pro.', isError: true);
-      }
-    }
   }
 
   Widget _buildWideActionCard({

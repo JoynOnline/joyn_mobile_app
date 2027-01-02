@@ -11,9 +11,6 @@ import 'package:joyn/features/auth/presentation/otp_verification_screen.dart';
 import 'package:joyn/features/auth/presentation/terms_of_service_screen.dart';
 import 'package:joyn/features/auth/presentation/privacy_policy_screen.dart';
 import 'package:joyn/features/auth/presentation/splash_screen.dart';
-import 'package:joyn/features/barcode/presentation/label_editor_screen.dart';
-import 'package:joyn/features/barcode/presentation/newlable_screen.dart';
-import 'package:joyn/features/barcode/flashlabel/screens/new_label_screen.dart';
 import 'package:joyn/features/team_management/models/team_member_model.dart';
 import 'package:joyn/features/business_profile/presentation/business_profile_screen.dart';
 import 'package:joyn/features/business_profile/presentation/team_member_activity_log_screen.dart';
@@ -226,17 +223,6 @@ final GoRouter appRouter = GoRouter(
         child: const OverviewScreen(),
         transitionsBuilder: _slideTransition,
       ),
-    ),
-    GoRoute(
-      path: '/label-editor',
-      builder: (context, state) {
-        final sizeResult = state.extra as LabelSizeResult?;
-        return LabelEditorScreen(labelSize: sizeResult);
-      },
-    ),
-    GoRoute(
-      path: '/add-barcode',
-      builder: (context, state) => const NewLabelScreen(),
     ),
     GoRoute(
       path: '/party-list',

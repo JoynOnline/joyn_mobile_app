@@ -10,7 +10,7 @@ import '../../Inventory/presentation/add_new_item_screen.dart';
 import '../../Inventory/presentation/add_new_party_screen.dart';
 import '../../orders/presentation/add_sale_order_screen.dart';
 import '../../orders/presentation/add_purchase_order_screen.dart';
-import '../../barcode/flashlabel/screens/home_screen.dart' as flash_barcode;
+import '../../label_printing/presentation/label_print_screen.dart';
 import '../data/kpi_analytics_repository.dart';
 import '../models/kpi_analytics_models.dart';
 import 'analytics/item_sales_analytics_screen.dart';
@@ -1131,12 +1131,7 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
                   icon: Icons.qr_code_2_rounded,
                   iconColor: const Color(0xFF10B981),
                   label: 'Barcodes & QR',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const flash_barcode.HomeScreen()),
-                    );
-                  },
+                  onTap: () => openLabelPrinting(context),
                 ),
               ),
               const SizedBox(width: 10),
