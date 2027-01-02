@@ -4,10 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/services/api_service.dart';
+import '../../../core/services/transaction_change_bus.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../models/transaction_filters.dart';
 import '../models/transaction_models.dart';
 
 final _dayFmt = DateFormat('yyyy-MM-dd');
+
+/// Id of the business currently open. The transaction list and filters depend
+/// on it: when the user switches business, both must reset and reload, so the
+/// previous business's rows never stay on screen.
+final _activeBusinessIdProvider = Provider<String?>(
+  (ref) => ref.watch(authProvider.select((s) => s.activeBusiness?.id)),
+);
 
 class TransactionApiException implements Exception {
   final String message;
@@ -20,15 +29,19 @@ class TransactionApiException implements Exception {
 
 class TransactionFiltersNotifier extends Notifier<TransactionFilters> {
   @override
-  TransactionFilters build() => TransactionFilters.initial();
+  TransactionFilters build() {
+    // A business switch clears filters (party, search, etc.) from the old business.
+    ref.watch(_activeBusinessIdProvider);
+    return TransactionFilters.initial();
+  }
 
   void set(TransactionFilters next) => state = next;
 }
 
 final transactionFiltersProvider =
     NotifierProvider<TransactionFiltersNotifier, TransactionFilters>(
-  TransactionFiltersNotifier.new,
-);
+      TransactionFiltersNotifier.new,
+    );
 
 // ── Paginated list ───────────────────────────────────────────────────────────
 
@@ -80,8 +93,13 @@ class TransactionListNotifier extends Notifier<TransactionListState> {
 
   @override
   TransactionListState build() {
-    // Any filter change rebuilds this notifier and reloads from page 1.
+    // Any filter change or business switch rebuilds this notifier and reloads
+    // from page 1. Returning empty loading state drops the previous business's rows.
+    ref.watch(_activeBusinessIdProvider);
     ref.watch(transactionFiltersProvider);
+    // A sale, purchase or payment was saved or deleted: show it without a manual refresh.
+    final changes = TransactionChangeBus.changes.listen((_) => reload());
+    ref.onDispose(changes.cancel);
     Future.microtask(reload);
     return const TransactionListState(isLoading: true);
   }
@@ -100,8 +118,7 @@ class TransactionListNotifier extends Notifier<TransactionListState> {
         TxnPartyFilter.supplier => 'supplier',
         TxnPartyFilter.customer => 'customer',
       },
-      paymentMode:
-          f.paymentModes.isEmpty ? null : f.paymentModes.join(','),
+      paymentMode: f.paymentModes.isEmpty ? null : f.paymentModes.join(','),
       minAmount: minAmount,
       maxAmount: maxAmount,
       search: f.search,
@@ -165,24 +182,24 @@ class TransactionListNotifier extends Notifier<TransactionListState> {
 
 final transactionListProvider =
     NotifierProvider<TransactionListNotifier, TransactionListState>(
-  TransactionListNotifier.new,
-);
+      TransactionListNotifier.new,
+    );
 
 // ── Detail ───────────────────────────────────────────────────────────────────
 
 typedef TxnRef = ({String type, String id, String? businessId});
 
-final transactionDetailProvider =
-    FutureProvider.autoDispose.family<TransactionDetail, TxnRef>((ref, r) async {
-  final json = await ApiService.fetchTransactionDetail(
-    type: r.type,
-    id: r.id,
-    businessId: r.businessId,
-  );
-  if (json['success'] != true || json['transaction'] is! Map) {
-    throw TransactionApiException(
-      '${json['message'] ?? 'Could not load this transaction.'}',
-    );
-  }
-  return TransactionDetail.fromJson(json);
-});
+final transactionDetailProvider = FutureProvider.autoDispose
+    .family<TransactionDetail, TxnRef>((ref, r) async {
+      final json = await ApiService.fetchTransactionDetail(
+        type: r.type,
+        id: r.id,
+        businessId: r.businessId,
+      );
+      if (json['success'] != true || json['transaction'] is! Map) {
+        throw TransactionApiException(
+          '${json['message'] ?? 'Could not load this transaction.'}',
+        );
+      }
+      return TransactionDetail.fromJson(json);
+    });
