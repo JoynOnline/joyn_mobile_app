@@ -1,6 +1,5 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -10,8 +9,6 @@ import '../../../core/theme/joyn_typography.dart';
 import '../../team_management/data/team_member_repository.dart';
 import '../../team_management/models/team_member_model.dart';
 import 'team_member_login_history_screen.dart';
-import 'widgets/add_team_member_dialog.dart'
-    show kAvatarPrefix, kPresetAvatars, buildPresetAvatarWidget;
 
 // =====================================================================
 // PREMIUM DESIGN SYSTEM — Diamond Edition
@@ -878,30 +875,8 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
     );
   }
 
-  Widget _buildAvatarContent() {
-    final path = _member.photoPath;
-
-    if (path != null && path.startsWith(kAvatarPrefix)) {
-      final index = int.tryParse(path.substring(kAvatarPrefix.length)) ?? 0;
-      final preset = kPresetAvatars[index % kPresetAvatars.length];
-      return buildPresetAvatarWidget(preset, iconSize: 40, emojiSize: 46);
-    }
-
-    if (path != null && path.isNotEmpty && File(path).existsSync()) {
-      return Image.file(File(path), fit: BoxFit.cover);
-    }
-
-    return Center(
-      child: Text(
-        _member.name.isNotEmpty ? _member.name[0].toUpperCase() : '?',
-        style: JoynTypography.titleLarge.copyWith(
-          fontSize: 38,
-          fontWeight: FontWeight.w900,
-          color: JoynColors.primary,
-        ),
-      ),
-    );
-  }
+  Widget _buildAvatarContent() =>
+      ProfileAvatar(_member.name, size: 92, photo: _member.photoPath);
 
   // =================================================================
   // SECTION LABEL — gradient accent bar

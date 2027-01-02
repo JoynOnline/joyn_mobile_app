@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:joyn/core/theme/joyn_typography.dart';
@@ -411,7 +412,6 @@ class _PartyWiseProfitLossScreenState extends State<PartyWiseProfitLossScreen> {
       itemBuilder: (context, index) {
         final p = parties[index];
         final isProfit = p.profitLoss >= 0;
-        final initials = p.partyName.isNotEmpty ? p.partyName[0].toUpperCase() : '?';
 
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
@@ -449,34 +449,7 @@ class _PartyWiseProfitLossScreenState extends State<PartyWiseProfitLossScreen> {
                   child: Row(
                     children: [
                       // Avatar
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              isProfit
-                                  ? JoynColors.success.withValues(alpha: 0.1)
-                                  : JoynColors.error.withValues(alpha: 0.1),
-                              isProfit
-                                  ? JoynColors.success.withValues(alpha: 0.05)
-                                  : JoynColors.error.withValues(alpha: 0.05),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          initials,
-                          style: JoynTypography.bodyLarge.copyWith(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: isProfit ? JoynColors.success : JoynColors.error,
-                          ),
-                        ),
-                      ),
+                      ProfileAvatar(p.partyName, size: 44),
                       const SizedBox(width: 12),
                       // Party Name
                       Expanded(
@@ -611,34 +584,7 @@ class _PartyWiseProfitLossScreenState extends State<PartyWiseProfitLossScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Container(
-                  width: 60,
-                  height: 60,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        isProfit
-                            ? JoynColors.success.withValues(alpha: 0.15)
-                            : JoynColors.error.withValues(alpha: 0.15),
-                        isProfit
-                            ? JoynColors.success.withValues(alpha: 0.05)
-                            : JoynColors.error.withValues(alpha: 0.05),
-                      ],
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    party.partyName[0].toUpperCase(),
-                    style: JoynTypography.titleMedium.copyWith(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: isProfit ? JoynColors.success : JoynColors.error,
-                    ),
-                  ),
-                ),
+                ProfileAvatar(party.partyName, size: 60),
                 const SizedBox(height: 12),
                 Text(
                   party.partyName,

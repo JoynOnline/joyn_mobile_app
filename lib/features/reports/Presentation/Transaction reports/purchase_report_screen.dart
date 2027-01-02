@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -531,7 +532,6 @@ class _PurchaseReportScreenState extends State<PurchaseReportScreen> {
   }
 
   Widget _buildTxnCard(PurchaseReportEntry entry, int index) {
-    final initials = entry.supplierName.isNotEmpty ? entry.supplierName[0].toUpperCase() : '?';
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -571,30 +571,7 @@ class _PurchaseReportScreenState extends State<PurchaseReportScreen> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              JoynColors.error.withValues(alpha: 0.1),
-                              JoynColors.error.withValues(alpha: 0.05),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          initials,
-                          style: JoynTypography.bodyLarge.copyWith(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: JoynColors.error,
-                          ),
-                        ),
-                      ),
+                      ProfileAvatar(entry.supplierName, size: 44),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(

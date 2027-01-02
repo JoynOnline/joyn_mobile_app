@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:joyn/core/theme/joyn_typography.dart';
@@ -65,6 +66,8 @@ class _PartyStatementScreenState extends State<PartyStatementScreen> {
             'id': p.id,
             'name': p.name,
             'contactNumber': p.contactNumber,
+            'avatarIndex': p.avatarIndex,
+            'photoPath': p.photoPath,
             'partyType': p.partyType,
           }).toList();
           selectedParty = parties[0]['name']?.toString();
@@ -297,13 +300,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen> {
                       final name = p['name']?.toString() ?? 'Party #${p['id']}';
                       final isSelected = p['id']?.toString() == selectedPartyId;
                       return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: JoynColors.surfaceMuted,
-                          child: Text(
-                            name.isNotEmpty ? name[0].toUpperCase() : '?',
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: JoynColors.primary),
-                          ),
-                        ),
+                        leading: _partyAvatar(p, name, 40),
                         title: Text(
                           name,
                           style: JoynTypography.bodyLarge.copyWith(
@@ -785,10 +782,13 @@ class _PartyStatementScreenState extends State<PartyStatementScreen> {
   }
 
   // Enhanced Party Summary Card
+  Widget _partyAvatar(Map<String, dynamic>? party, String name, double size) =>
+      ProfileAvatar(name, size: size,
+        index: int.tryParse((party?['avatarIndex'] ?? party?['avatar_index']).toString()),
+        photo: party?['photoPath']?.toString());
+
   Widget _buildPartySummaryCard(NumberFormat currency) {
-    final initials = selectedParty != null && selectedParty!.isNotEmpty
-        ? selectedParty![0].toUpperCase()
-        : '?';
+    final selected = parties.where((p) => p['id']?.toString() == selectedPartyId).firstOrNull;
     final isPositiveBalance = closingBalance >= 0;
 
     return Container(
@@ -816,23 +816,7 @@ class _PartyStatementScreenState extends State<PartyStatementScreen> {
         children: [
           Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  initials,
-                  style: JoynTypography.bodyLarge.copyWith(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
+              _partyAvatar(selected, selectedParty ?? '', 48),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

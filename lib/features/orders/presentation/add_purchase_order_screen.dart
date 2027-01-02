@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -492,6 +493,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
               partyType:
                   (pMap['party_type'] ?? pMap['type'] ?? 'customer').toString(),
               priorityLevel: (pMap['priority_level'] ?? 'medium').toString(),
+              avatarIndex: int.tryParse((pMap['avatarIndex'] ?? pMap['avatar_index']).toString()),
               photoPath: '',
               createdAt:
                   DateTime.tryParse(pMap['created_at']?.toString() ?? '') ??
@@ -900,26 +902,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
                                   ),
                                   child: Row(
                                     children: [
-                                      Container(
-                                        width: 44,
-                                        height: 44,
-                                        decoration: BoxDecoration(
-                                          gradient: _P.primaryGrad,
-                                          shape: BoxShape.circle,
-                                          boxShadow: _P.glow(
-                                              JoynColors.primary, 0.25),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          party.name.isNotEmpty
-                                              ? party.name[0].toUpperCase()
-                                              : '?',
-                                          style: const TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 16),
-                                        ),
-                                      ),
+                                      ProfileAvatar(party.name, size: 44, index: party.avatarIndex, photo: party.photoPath),
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(

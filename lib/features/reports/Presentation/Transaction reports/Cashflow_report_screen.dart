@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:joyn/features/Inventory/widgets/avatar.dart';
 import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -1138,7 +1139,6 @@ class _TxnListView extends StatelessWidget {
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final t = txns[index];
-              final initials = t.name.isNotEmpty ? t.name[0].toUpperCase() : '?';
 
               return TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: 1),
@@ -1170,30 +1170,7 @@ class _TxnListView extends StatelessWidget {
                     child: Row(
                       children: [
                         // Avatar
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                amountColor.withValues(alpha: 0.1),
-                                amountColor.withValues(alpha: 0.05),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            initials,
-                            style: JoynTypography.bodyLarge.copyWith(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: amountColor,
-                            ),
-                          ),
-                        ),
+                        ProfileAvatar(t.name, size: 36),
                         const SizedBox(width: 10),
                         // Name & Date
                         Expanded(
