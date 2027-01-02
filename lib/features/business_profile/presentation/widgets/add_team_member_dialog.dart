@@ -389,6 +389,20 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
       if (image != null) await _cropPhoto(image.path);
     } catch (e) {
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            source == ImageSource.camera
+                ? 'Unable to open camera.'
+                : 'Unable to open gallery.',
+          ),
+          backgroundColor: JoynColors.error,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      );
       setState(() => _photoError = FileUploadService.reasonFor(e));
     }
   }
@@ -684,11 +698,15 @@ class _AddTeamMemberDialogState extends State<AddTeamMemberDialog> {
 
   void _submit() {
     if (_nameController.text.trim().isEmpty) {
-      ToastService.show('Name is required');
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Name is required')));
       return;
     }
     if (_selectedRole == null) {
-      ToastService.show('Please assign a role');
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please assign a role')));
       return;
     }
     final phoneError = MobileNumberUtility.validate(

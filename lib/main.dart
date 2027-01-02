@@ -9,6 +9,7 @@ import 'core/theme/app_theme.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/analytics_service.dart';
 import 'core/services/update_service.dart';
+import 'core/services/mobile_attribution_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,12 @@ void main() async {
   // Initialize FCM & Cloud Notifications
   NotificationService.initialize().catchError((e) {
     debugPrint('NotificationService init: $e');
+  });
+
+  // Ad-attribution capture (install referrer + cold/warm deep links).
+  // Not awaited so it never delays the first frame.
+  MobileAttributionService.instance.initialize().catchError((e) {
+    debugPrint('MobileAttributionService init: $e');
   });
 
   SystemChrome.setSystemUIOverlayStyle(

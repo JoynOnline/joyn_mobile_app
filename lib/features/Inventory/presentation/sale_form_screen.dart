@@ -259,6 +259,13 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
     if (phoneError != null) {
       return;
     }
+    final phoneError = MobileNumberUtility.validate(_customerPhoneController.text, required: true);
+    setState(() {
+      _customerPhoneError = phoneError;
+    });
+    if (phoneError != null) {
+      return;
+    }
     if (_totalAmount <= 0) {
       ToastService.show('Enter a total amount');
       return;

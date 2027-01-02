@@ -11,6 +11,7 @@ import 'package:joyn/core/services/toast_service.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
+import '../../../core/utils/payment_date.dart';
 import '../../../core/utils/uuid_helper.dart';
 import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
@@ -158,6 +159,12 @@ class _PaymentInScreenState extends State<PaymentInScreen> {
   Future<void> _save({bool andNew = false}) async {
     if (_receivedAmount <= 0) {
       ToastService.show('Enter a received amount');
+      return;
+    }
+    if (paymentDateToApi(_date) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select a valid payment date (DD/MM/YYYY).')),
+      );
       return;
     }
 

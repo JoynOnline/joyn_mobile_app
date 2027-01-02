@@ -68,7 +68,17 @@ class _QuickAddPartyDialogState extends State<QuickAddPartyDialog> {
   void _submit() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      ToastService.show('Name is required');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Name is required'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: JoynColors.error,
+          margin: const EdgeInsets.all(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      );
       return;
     }
 

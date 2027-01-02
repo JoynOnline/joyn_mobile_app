@@ -81,4 +81,7 @@ dependencies {
 
     // Google Play Services Auth API Phone (for SMS User Consent API in MainActivity)
     implementation("com.google.android.gms:play-services-auth-api-phone:18.0.2")
+
+    // Google Play Install Referrer (first-touch attribution on Android)
+    implementation("com.android.installreferrer:installreferrer:2.2")
 }

@@ -27,6 +27,9 @@ class ManualLoginScreen extends ConsumerStatefulWidget {
 class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
   final TextEditingController _phoneController = TextEditingController();
   bool _isSendingOtp = false;
+  // Blocks a second Google/Apple tap while one sign-in is in flight, so one
+  // user action cannot send two auth requests (and two analytics events).
+  bool _isSocialSigningIn = false;
   late final TapGestureRecognizer _termsRecognizer;
   late final TapGestureRecognizer _privacyRecognizer;
 
@@ -82,6 +85,16 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
   }
 
   Future<void> _handleGoogleSignIn() async {
+    if (_isSocialSigningIn) return;
+    _isSocialSigningIn = true;
+    try {
+      await _runGoogleSignIn();
+    } finally {
+      _isSocialSigningIn = false;
+    }
+  }
+
+  Future<void> _runGoogleSignIn() async {
     HapticFeedback.lightImpact();
     try {
       final GoogleSignIn googleSignIn = GoogleSignIn(
@@ -108,12 +121,29 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
         duration: const Duration(milliseconds: 1500),
       );
 
+      // The backend verifies the Google ID token; never send a missing token.
+      final String? idToken = (await account.authentication).idToken;
+      if (idToken == null || idToken.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Google sign-in could not be verified. Please try again.',
+            ),
+            backgroundColor: JoynColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
       final res = await ref
           .read(authProvider.notifier)
           .googleLoginApi(
             email: account.email,
             displayName: account.displayName,
             photoUrl: account.photoUrl,
+            idToken: idToken,
             isSignUp: widget.isSignUp,
           );
 
@@ -134,6 +164,16 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
   }
 
   Future<void> _handleAppleSignIn() async {
+    if (_isSocialSigningIn) return;
+    _isSocialSigningIn = true;
+    try {
+      await _runAppleSignIn();
+    } finally {
+      _isSocialSigningIn = false;
+    }
+  }
+
+  Future<void> _runAppleSignIn() async {
     HapticFeedback.lightImpact();
     try {
       final appleProvider = AppleAuthProvider()

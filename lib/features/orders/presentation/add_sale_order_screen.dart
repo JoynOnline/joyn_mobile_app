@@ -1267,6 +1267,14 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
 
     final total = _items.fold(0.0, (sum, item) => sum + item.total);
 
+    if (_items.isEmpty || total <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Add at least one item with a total before saving'),
+        behavior: SnackBarBehavior.floating,
+      ));
+      return;
+    }
+
     final saleOrder = SaleOrderModel(
       id: _isEditing
           ? widget.existingOrder!.id
@@ -1301,7 +1309,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
       })
           .toList(),
       totalAmount: total,
-      receivedAmount: _receivedAmount,
+      receivedAmount: _receivedAmount > total ? total : _receivedAmount,
       paymentType: _paymentType,
       stateOfSupply: _stateOfSupply,
       description: _noteController.text.trim(),
@@ -2845,7 +2853,16 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
                     hintText: '0',
                   ),
                   onChanged: (val) {
-                    final parsed = double.tryParse(val) ?? 0.0;
+                    var parsed = double.tryParse(val) ?? 0.0;
+                    final maxAmount = _currentTotalAmount;
+                    if (parsed > maxAmount) {
+                      parsed = maxAmount;
+                      final capped = maxAmount.toStringAsFixed(2);
+                      _receivedController.value = TextEditingValue(
+                        text: capped,
+                        selection: TextSelection.collapsed(offset: capped.length),
+                      );
+                    }
                     setState(() {
                       _receivedAmount = parsed;
                       _isReceivedChecked = parsed > 0;

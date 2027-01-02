@@ -486,12 +486,7 @@ class SalesRepository {
       );
     }
 
-    if (existing.isEmpty) {
-      await AnalyticsService.logPartyAdded(
-        platform: AnalyticsService.platform,
-        partyType: partyToSave.partyType.toLowerCase(),
-      );
-    }
+    // party_added is recorded by the backend (parties and sync paths), not here.
 
     final apiPayload = {
       'id': partyToSave.id,
@@ -864,6 +859,7 @@ class SalesRepository {
       await sync.queueMutation(collection: 'items', data: apiPayload);
     }
 
+    // item_added is recorded by the backend (items and sync paths), not here.
     _uploadPhotoIfChanged(
       FileOwner.item,
       itemToSave.id,
@@ -1046,19 +1042,7 @@ class SalesRepository {
     );
     await _updateInventoryForSale(order.items);
 
-    final hasGst = order.items.any(
-      (item) =>
-          (double.tryParse(
-                '${item['taxRate'] ?? item['taxRatePercent'] ?? 0}',
-              ) ??
-              0) >
-          0,
-    );
-    await AnalyticsService.logInvoiceCreated(
-      platform: AnalyticsService.platform,
-      value: order.totalAmount,
-      hasGst: hasGst,
-    );
+    // invoice_created is recorded by the backend (sales/sync paths), not here.
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = order.toApiJson();
@@ -1284,18 +1268,15 @@ class SalesRepository {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
 
-    final normalizedMode = payment.paymentType.toLowerCase();
-    final mode = <String>{'cash', 'upi', 'bank'}.contains(normalizedMode)
-        ? normalizedMode
-        : 'other';
-    await AnalyticsService.logPaymentRecorded(
-      platform: AnalyticsService.platform,
-      direction: payment.isPaymentOut ? 'out' : 'in',
-      mode: mode,
-    );
+    // payment_recorded is recorded by the backend (payments/sync paths), not here.
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = payment.toApiJson();
+    if (!payment.hasValidDate) {
+      // Saved locally; never queued for sync, because the backend would reject the date forever.
+      debugPrint('Payment #${payment.receiptNo} not sent to cloud: invalid date "${payment.date}".');
+      return;
+    }
     try {
       ApiService.createPayment(apiPayload)
           .then((res) async {
@@ -1557,10 +1538,7 @@ class SalesRepository {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
     await _updateInventoryForPurchase(order.items);
-    await AnalyticsService.logPurchaseCreated(
-      platform: AnalyticsService.platform,
-      value: order.totalAmount,
-    );
+    // purchase_created is recorded by the backend (purchases and sync paths), not here.
 
     // Cloud Sync to Backend API with offline queueing
     final apiPayload = order.toApiJson();

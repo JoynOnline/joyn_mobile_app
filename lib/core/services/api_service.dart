@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,7 +7,10 @@ class ApiService {
   static const String _keyAuthToken = 'auth_jwt_token';
 
   // Production Live Server Base URL
-  static String baseUrl = 'https://api.joynonline.in/api/v1';
+  static String baseUrl = 'https://uat.server.joynonline.in/api/v1';
+  // static String baseUrl = 'https://api.joynonline.in/api/v1';
+  // static String baseUrl = 'http://10.118.129.219:3002/api/v1';
+  // static const String baseUrl = 'http://192.168.1.13:3002/api/v1';
 
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -49,9 +53,23 @@ class ApiService {
     }
     return {
       if (includeContentType) 'Content-Type': 'application/json',
+      ...clientPlatformHeaders(),
       if (token != null) 'Authorization': 'Bearer $token',
       if (bId != null && bId.isNotEmpty) 'x-business-id': bId,
     };
+  }
+
+  /// `X-Client-Platform` so the backend can tell Android and iOS apps apart
+  /// from web. Empty on other platforms (nothing is fabricated).
+  static Map<String, String> clientPlatformHeaders() {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return {'X-Client-Platform': 'android'};
+      case TargetPlatform.iOS:
+        return {'X-Client-Platform': 'ios'};
+      default:
+        return {};
+    }
   }
 
   static Future<Map<String, String>> _getDeleteHeaders([String? businessId]) =>
@@ -63,7 +81,10 @@ class ApiService {
       final response = await http
           .post(
             Uri.parse('$baseUrl/auth/send-otp'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              ...clientPlatformHeaders(),
+            },
             body: jsonEncode({'phoneNumber': phoneNumber}),
           )
           .timeout(const Duration(seconds: 10));
@@ -80,14 +101,28 @@ class ApiService {
   /// Phase 1: Verify OTP & Retrieve JWT Access Token
   static Future<Map<String, dynamic>> verifyOtp(
     String phoneNumber,
-    String otp,
-  ) async {
+    String otp, {
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
+  }) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl/auth/verify-otp'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'phoneNumber': phoneNumber, 'otp': otp}),
+            headers: {
+              'Content-Type': 'application/json',
+              ...clientPlatformHeaders(),
+            },
+            body: jsonEncode(
+              buildVerifyOtpBody(
+                phoneNumber,
+                otp,
+                platform: platform,
+                attribution: attribution,
+                analytics: analytics,
+              ),
+            ),
           )
           .timeout(const Duration(seconds: 10));
 
@@ -105,23 +140,75 @@ class ApiService {
   }
 
   /// Phase 1: Google Authentication / Continue with Google
+  /// Request body for POST /auth/verify-otp. `platform` and `attribution` are
+  /// included only when present, so nothing is fabricated.
+  static Map<String, dynamic> buildVerifyOtpBody(
+    String phoneNumber,
+    String otp, {
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
+  }) => {
+    'phoneNumber': phoneNumber,
+    'otp': otp,
+    'platform': ?platform,
+    if (attribution != null && attribution.isNotEmpty)
+      'attribution': attribution,
+    if (analytics != null && analytics.isNotEmpty) 'analytics': analytics,
+  };
+
+  /// Request body for POST /auth/google. `idToken` is sent only when it is a
+  /// real, non-empty Google ID token; a missing token is never sent as null.
+  static Map<String, dynamic> buildGoogleAuthBody({
+    required String email,
+    String? displayName,
+    String? photoUrl,
+    String? idToken,
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
+  }) {
+    final token = idToken?.trim();
+    return {
+      'email': email.trim().toLowerCase(),
+      'displayName': displayName,
+      'photoUrl': photoUrl,
+      if (token != null && token.isNotEmpty) 'idToken': token,
+      'platform': ?platform,
+      if (attribution != null && attribution.isNotEmpty)
+        'attribution': attribution,
+      if (analytics != null && analytics.isNotEmpty) 'analytics': analytics,
+    };
+  }
+
   static Future<Map<String, dynamic>> googleAuth({
     required String email,
     String? displayName,
     String? photoUrl,
     String? idToken,
+    String? platform,
+    Map<String, String>? attribution,
+    Map<String, String>? analytics,
   }) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl/auth/google'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'email': email.trim().toLowerCase(),
-              'displayName': displayName,
-              'photoUrl': photoUrl,
-              'idToken': idToken,
-            }),
+            headers: {
+              'Content-Type': 'application/json',
+              ...clientPlatformHeaders(),
+            },
+            body: jsonEncode(
+              buildGoogleAuthBody(
+                email: email,
+                displayName: displayName,
+                photoUrl: photoUrl,
+                idToken: idToken,
+                platform: platform,
+                attribution: attribution,
+                analytics: analytics,
+              ),
+            ),
           )
           .timeout(const Duration(seconds: 15));
 
@@ -396,7 +483,9 @@ class ApiService {
   }
 
   /// Fetch Locations List from Backend
-  static Future<Map<String, dynamic>> fetchLocations([String? businessId]) async {
+  static Future<Map<String, dynamic>> fetchLocations([
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final url = (businessId != null && businessId.isNotEmpty)
@@ -413,7 +502,10 @@ class ApiService {
   }
 
   /// Create Location in Backend
-  static Future<Map<String, dynamic>> createLocation(String name, [String? businessId]) async {
+  static Future<Map<String, dynamic>> createLocation(
+    String name, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getHeaders(businessId);
       final response = await http
@@ -425,12 +517,19 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'offline': true, 'message': 'Failed to save location to cloud backend.'};
+      return {
+        'success': false,
+        'offline': true,
+        'message': 'Failed to save location to cloud backend.',
+      };
     }
   }
 
   /// Delete Location from Backend (by id or name)
-  static Future<Map<String, dynamic>> deleteLocation(String nameOrId, [String? businessId]) async {
+  static Future<Map<String, dynamic>> deleteLocation(
+    String nameOrId, [
+    String? businessId,
+  ]) async {
     try {
       final headers = await _getDeleteHeaders(businessId);
       final encoded = Uri.encodeComponent(nameOrId);
@@ -439,7 +538,11 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       return jsonDecode(response.body);
     } catch (e) {
-      return {'success': false, 'offline': true, 'message': 'Failed to delete location from cloud backend.'};
+      return {
+        'success': false,
+        'offline': true,
+        'message': 'Failed to delete location from cloud backend.',
+      };
     }
   }
 
@@ -2001,6 +2104,73 @@ class ApiService {
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': e.toString(), 'transactions': []};
+    }
+  }
+
+  /// Unified Transaction History (sales, purchases, payment in/out).
+  /// [types] is a comma-separated list of API kinds, or null for all.
+  /// [partyType] is 'supplier' | 'customer' | null (all).
+  /// [paymentMode] is a comma-separated list, e.g. 'Cash,UPI'.
+  static Future<Map<String, dynamic>> fetchTransactionHistory({
+    String? businessId,
+    String? types,
+    String? startDate,
+    String? endDate,
+    String? partyId,
+    String? partyType,
+    String? paymentStatus,
+    String? paymentMode,
+    double? minAmount,
+    double? maxAmount,
+    String? search,
+    int page = 1,
+    int limit = 20,
+  }) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final query = <String, String>{
+        'page': '$page',
+        'limit': '$limit',
+        if (types != null && types.isNotEmpty) 'type': types,
+        if (startDate != null) 'startDate': startDate,
+        if (endDate != null) 'endDate': endDate,
+        if (partyId != null && partyId.isNotEmpty) 'partyId': partyId,
+        if (partyType != null && partyType.isNotEmpty) 'partyType': partyType,
+        if (paymentStatus != null && paymentStatus.isNotEmpty)
+          'paymentStatus': paymentStatus,
+        if (paymentMode != null && paymentMode.isNotEmpty)
+          'paymentMode': paymentMode,
+        if (minAmount != null) 'minAmount': '$minAmount',
+        if (maxAmount != null) 'maxAmount': '$maxAmount',
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      };
+      final uri = Uri.parse(
+        '$baseUrl/transactions/history',
+      ).replace(queryParameters: query);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'success': false, 'message': e.toString(), 'transactions': []};
+    }
+  }
+
+  /// Full detail for one transaction. [type] is the API kind
+  /// (sale | purchase | payment_in | payment_out).
+  static Future<Map<String, dynamic>> fetchTransactionDetail({
+    required String type,
+    required String id,
+    String? businessId,
+  }) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .get(Uri.parse('$baseUrl/transactions/$type/$id'), headers: headers)
+          .timeout(const Duration(seconds: 20));
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
     }
   }
 

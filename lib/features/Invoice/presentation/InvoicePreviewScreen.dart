@@ -223,45 +223,52 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
   Future<void> _share() async {
     if (_isSharing) return;
     setState(() => _isSharing = true);
+
+    final isPO = widget.data.title.toLowerCase().contains("purchase");
+    final docPrefix = isPO ? "PO" : "Invoice";
+    final shareSubject = isPO
+        ? "Purchase Order PO-${widget.data.invoiceNo}"
+        : "Tax Invoice INV-${widget.data.invoiceNo}";
+
+    // At most one method per user action: 'pdf', 'png', or null when nothing
+    // was shared. Recorded once, after the share has finished.
+    String? sharedMethod;
     try {
-      final isPO = widget.data.title.toLowerCase().contains("purchase");
-      final docPrefix = isPO ? "PO" : "Invoice";
-      final shareSubject = isPO
-          ? "Purchase Order PO-${widget.data.invoiceNo}"
-          : "Tax Invoice INV-${widget.data.invoiceNo}";
-      final pdfBytes = await InvoicePdfGenerator.generate(widget.data);
-      await Printing.sharePdf(
-        bytes: pdfBytes,
-        filename: "${docPrefix}_${widget.data.invoiceNo}.pdf",
-        subject: shareSubject,
-      );
-      if (!isPO) {
-        await AnalyticsService.logInvoiceShared(
-          platform: AnalyticsService.platform,
-          method: 'pdf',
-        );
-      }
-    } catch (e) {
-      // Fallback to PNG sharing if PDF sharing has platform issue
       try {
-        final isPO = widget.data.title.toLowerCase().contains("purchase");
-        final docPrefix = isPO ? "PO" : "Invoice";
-        final shareSubject = isPO
-            ? "Purchase Order PO-${widget.data.invoiceNo}"
-            : "Tax Invoice INV-${widget.data.invoiceNo}";
+        final pdfBytes = await InvoicePdfGenerator.generate(widget.data);
+        // printing returns as soon as the share sheet opens and gives no cancel
+        // signal, so a PDF share counts once this call completes without error.
+        await Printing.sharePdf(
+          bytes: pdfBytes,
+          filename: "${docPrefix}_${widget.data.invoiceNo}.pdf",
+          subject: shareSubject,
+        );
+        sharedMethod = 'pdf';
+      } catch (_) {
+        // Fallback to PNG sharing if PDF sharing has platform issue
         final bytes = await _captureCurrentThemeAsPng();
-        await Share.shareXFiles([
+        final result = await Share.shareXFiles([
           XFile.fromData(
             bytes,
             name: "${docPrefix}_${widget.data.invoiceNo}.png",
             mimeType: "image/png",
           ),
         ], text: shareSubject);
-      } catch (err) {
-        _showError("Could not share invoice: $err");
+        if (AnalyticsService.wasShareCompleted(result)) {
+          sharedMethod = 'png';
+        }
       }
+    } catch (err) {
+      _showError("Could not share invoice: $err");
     } finally {
       if (mounted) setState(() => _isSharing = false);
+    }
+
+    if (sharedMethod != null && !isPO) {
+      await AnalyticsService.logInvoiceShared(
+        platform: AnalyticsService.platform,
+        method: sharedMethod,
+      );
     }
   }
 
@@ -272,16 +279,11 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       final isPO = widget.data.title.toLowerCase().contains("purchase");
       final docPrefix = isPO ? "PO" : "Invoice";
       final pdfBytes = await InvoicePdfGenerator.generate(widget.data);
+      // Printing is not sharing: no invoice_shared event is recorded here.
       await Printing.layoutPdf(
         onLayout: (_) async => pdfBytes,
         name: "${docPrefix}_${widget.data.invoiceNo}.pdf",
       );
-      if (!isPO) {
-        await AnalyticsService.logInvoiceShared(
-          platform: AnalyticsService.platform,
-          method: 'print',
-        );
-      }
     } catch (e) {
       _showError('Could not print invoice: $e');
     } finally {
